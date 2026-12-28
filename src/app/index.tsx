@@ -1,83 +1,160 @@
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Redirect, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { AccessibilityInfo, Animated, Text, View } from 'react-native';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
+import { Screen } from '@/components/layout/screen';
+import { AppButton } from '@/components/ui/app-button';
+import { AppIcon } from '@/components/ui/icon';
+import { FIRST_LAUNCH_KEY, ROUTES } from '@/constants/routes';
+import { useTheme } from '@/hooks/use-theme';
+
+export default function WelcomeScreen() {
+  const router = useRouter();
+  const theme = useTheme();
+  const [isChecking, setIsChecking] = useState(true);
+  const [hasSeenWelcome, setHasSeenWelcome] = useState(false);
+
+  // Start visible so a slow accessibility query can never hide the Start button.
+  const [fade] = useState(() => new Animated.Value(1));
+  const [lift] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    let mounted = true;
+
+    AsyncStorage.getItem(FIRST_LAUNCH_KEY)
+      .then((value) => {
+        if (mounted) setHasSeenWelcome(value === 'true');
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (mounted) setIsChecking(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const showWelcome = !isChecking && !hasSeenWelcome;
+
+  useEffect(() => {
+    if (!showWelcome) return;
+
+    let cancelled = false;
+
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((reducedMotion) => {
+        if (cancelled || reducedMotion) return;
+
+        fade.setValue(0.85);
+        lift.setValue(10);
+        Animated.parallel([
+          Animated.timing(fade, {
+            toValue: 1,
+            duration: 500,
+            useNativeDriver: true,
+          }),
+          Animated.timing(lift, {
+            toValue: 0,
+            duration: 500,
+            useNativeDriver: true,
+          }),
+        ]).start();
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showWelcome, fade, lift]);
+
+  if (isChecking) {
+    return <View style={{ flex: 1, backgroundColor: theme.background }} />;
   }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
+
+  if (hasSeenWelcome) {
+    return <Redirect href={ROUTES.therapy} />;
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+
+  const handleStart = () => {
+    AsyncStorage.setItem(FIRST_LAUNCH_KEY, 'true').catch(() => {});
+    router.replace(ROUTES.therapy);
+  };
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+    <Screen edges={['top', 'bottom', 'left', 'right']}>
+      <Animated.View
+        style={{
+          flex: 1,
+          opacity: fade,
+          transform: [{ translateY: lift }],
+          justifyContent: 'center',
+          alignItems: 'center',
+          gap: 22,
+          paddingVertical: 16,
+        }}
+      >
+        <View
+          style={{
+            width: 88,
+            height: 88,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: 999,
+            backgroundColor: theme.primarySoft,
+          }}
+        >
+          <AppIcon
+            name={{ ios: 'waveform', android: 'graphic_eq', web: 'graphic_eq' }}
+            size={40}
+            color={theme.primary}
+          />
+        </View>
+
+        <View style={{ alignItems: 'center', gap: 10 }}>
+          <Text
+            style={{
+              color: theme.primary,
+              fontSize: 12,
+              fontWeight: '700',
+              letterSpacing: 1.6,
+              textAlign: 'center',
+            }}
+          >
+            MELODIC INTONATION THERAPY
+          </Text>
+          <Text
+            accessibilityRole="header"
+            style={{
+              color: theme.text,
+              fontSize: 34,
+              lineHeight: 40,
+              fontWeight: '700',
+              letterSpacing: -0.6,
+              textAlign: 'center',
+            }}
+          >
+            MIT Therapy
+          </Text>
+          <Text
+            style={{
+              color: theme.textSecondary,
+              fontSize: 16,
+              lineHeight: 24,
+              textAlign: 'center',
+            }}
+          >
+            A calm space for paced, intoned speech practice.
+          </Text>
+        </View>
+
+        <AppButton
+          label="Start"
+          onPress={handleStart}
+          accessibilityLabel="Start using MIT Therapy"
+        />
+      </Animated.View>
+    </Screen>
   );
 }
-
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="subtitle" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-        </ThemedView>
-
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
-});

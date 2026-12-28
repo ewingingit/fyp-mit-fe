@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/refs -- MagicRings keeps its high-frequency animation state in mutable refs for the requestAnimationFrame loop. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
