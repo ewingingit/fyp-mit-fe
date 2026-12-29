@@ -1,5 +1,10 @@
 import { ApiError, requestEnvelope } from '@/api/client';
-import { clearSession, saveSession, storedSessionFromAuthResult } from '@/api/token-store';
+import {
+  clearSession,
+  saveSession,
+  storedSessionFromAuthResult,
+  type StoredSession,
+} from '@/api/token-store';
 import type {
   AuthLoginInput,
   AuthResult,
@@ -10,7 +15,7 @@ import type {
 
 const AUTH_REQUEST_TIMEOUT_MS = 20_000;
 
-export async function login(input: AuthLoginInput): Promise<UserProfile> {
+export async function fetchLoginSession(input: AuthLoginInput): Promise<StoredSession> {
   const result = await requestEnvelope<AuthResult>(
     '/api/v1/auth/login',
     {
@@ -27,6 +32,11 @@ export async function login(input: AuthLoginInput): Promise<UserProfile> {
     throw new ApiError(500, 'The sign-in response was incomplete.', 'INVALID_RESPONSE');
   }
 
+  return stored;
+}
+
+export async function login(input: AuthLoginInput): Promise<UserProfile> {
+  const stored = await fetchLoginSession(input);
   await saveSession(stored);
   return stored.profile;
 }

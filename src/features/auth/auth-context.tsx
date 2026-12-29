@@ -8,9 +8,17 @@ import {
   type ReactNode,
 } from 'react';
 
-import { fetchCurrentUser, login as loginRequest, logout as logoutRequest, signup as signupRequest } from '@/api/auth';
+import { ApiError } from '@/api/client';
+import {
+  fetchCurrentUser,
+  fetchLoginSession,
+  login as loginRequest,
+  logout as logoutRequest,
+  signup as signupRequest,
+} from '@/api/auth';
 import { clearSession, getSessionSnapshot, loadStoredSession, saveSession, subscribeSession } from '@/api/token-store';
 import type { AuthLoginInput, AuthSignupInput, UserProfile } from '@/api/types';
+import { getUserFacingError } from '@/utils/errors';
 
 export type SignUpOutcome = {
   signedIn: boolean;
@@ -85,14 +93,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signUp = useCallback(async (input: AuthSignupInput): Promise<SignUpOutcome> => {
     await signupRequest(input);
     try {
-      const profile = await loginRequest({ email: input.email, password: input.password });
-      setUser(profile);
+      const stored = await fetchLoginSession({ email: input.email, password: input.password });
+      if (stored.profile.role !== input.role) {
+        return {
+          signedIn: false,
+          message: `An account with this email already exists as a ${stored.profile.role}. Sign in with that account; changing the role here does not update an existing account.`,
+        };
+      }
+      await saveSession(stored);
+      setUser(stored.profile);
       return { signedIn: true };
-    } catch {
+    } catch (error) {
+      const isCredentialRejection =
+        error instanceof ApiError &&
+        (error.semanticCode === 'INVALID_CREDENTIALS' || error.semanticCode === 'UNAUTHORIZED');
       return {
         signedIn: false,
-        message:
-          'Your account was created. If email confirmation is required, confirm your email, then sign in.',
+        message: isCredentialRejection
+          ? 'Sign-up was accepted, but automatic sign-in failed. If this is a new email, confirm it if required, then sign in. Otherwise, sign in with the existing password.'
+          : getUserFacingError(error, 'Sign-up was accepted, but automatic sign-in failed. Please sign in.'),
       };
     }
   }, []);
