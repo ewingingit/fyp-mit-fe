@@ -23,6 +23,16 @@ const FRIENDLY_CODE_MESSAGES: Record<string, string> = {
   FFMPEG_UNAVAILABLE: 'Audio processing is temporarily unavailable. Please try again.',
   STORAGE_UPLOAD_FAILED: 'The recording could not be saved. Please try again.',
   STORAGE_AUDIO_UNAVAILABLE: 'Audio could not be loaded right now. Please try again.',
+  INVALID_CREDENTIALS: 'Incorrect email or password. Please try again.',
+  UNAUTHORIZED: 'Please sign in again to continue.',
+  AUTH_UNAVAILABLE: 'Sign-in is temporarily unavailable. Please try again.',
+  FORBIDDEN: 'Your account does not have permission for this action.',
+  PATIENT_NOT_FOUND: 'No patient account was found for that ID.',
+  REQUEST_NOT_FOUND: 'That access request is no longer available.',
+  RELATIONSHIP_NOT_FOUND: 'That care connection was not found.',
+  RELATIONSHIP_CONFLICT: 'A pending or approved connection already exists.',
+  RELATIONSHIP_UNAVAILABLE: 'Care connections are temporarily unavailable. Please try again.',
+  AUTHORIZATION_UNAVAILABLE: 'Access control is temporarily unavailable. Please try again.',
 };
 
 const ATTEMPT_ERROR_MESSAGES: Record<string, string> = {

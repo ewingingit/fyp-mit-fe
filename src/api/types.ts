@@ -82,3 +82,57 @@ export type RecordingUpload = {
   filename: string;
   contentType: string;
 };
+
+export type UserRole = 'patient' | 'clinician';
+
+export type UserProfile = {
+  user_id: string;
+  email: string;
+  role: UserRole;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+export type AuthResult = {
+  authenticated: boolean;
+  access_token: string | null;
+  refresh_token: string | null;
+  token_type: string | null;
+  expires_in: number | null;
+  expires_at: number | null;
+  profile: UserProfile;
+};
+
+export type AuthLoginInput = {
+  email: string;
+  password: string;
+};
+
+export type AuthSignupInput = {
+  email: string;
+  password: string;
+  role: UserRole;
+};
+
+export type AuthSignupResult = {
+  accepted: boolean;
+};
+
+export type ClinicianPatientRequestStatus = 'pending' | 'approved' | 'rejected' | 'revoked';
+
+export type ClinicianPatientRequest = {
+  id: string;
+  clinician_id: string;
+  patient_id: string;
+  status: ClinicianPatientRequestStatus;
+  created_at: string;
+  updated_at: string;
+  responded_at: string | null;
+};
+
+export type PatientProfile = {
+  user_id: string;
+  role: 'patient';
+  created_at?: string | null;
+  updated_at?: string | null;
+};

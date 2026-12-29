@@ -1,19 +1,14 @@
-import { Platform } from 'react-native';
-
-import type { ApiEnvelope } from '@/api/types';
+import { buildApiUrl } from '@/api/config';
+import {
+  clearSession,
+  getStoredSession,
+  saveSession,
+  storedSessionFromAuthResult,
+} from '@/api/token-store';
+import type { ApiEnvelope, AuthResult } from '@/api/types';
 
 const DEFAULT_TIMEOUT_MS = 15_000;
-
-function resolveBaseUrl() {
-  const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (configured) return configured.replace(/\/+$/, '');
-
-  // Android emulators reach the host machine through 10.0.2.2. Physical devices
-  // should set EXPO_PUBLIC_API_URL to the host LAN address instead.
-  return Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://127.0.0.1:8000';
-}
-
-const API_BASE_URL = resolveBaseUrl();
+const REFRESH_TIMEOUT_MS = 20_000;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -27,10 +22,10 @@ export class ApiError extends Error {
   }
 }
 
-function buildApiUrl(path: string) {
-  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  return `${API_BASE_URL}${normalizedPath}`;
-}
+export type RequestOptions = {
+  /** Skip attaching credentials and do not attempt token refresh (auth routes). */
+  skipAuth?: boolean;
+};
 
 async function parseErrorResponse(response: Response): Promise<ApiError> {
   let message = 'The request could not be completed.';
@@ -55,19 +50,75 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
   return new ApiError(response.status, message, semanticCode);
 }
 
-export async function fetchApi(
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function refreshAccessToken(): Promise<boolean> {
+  const current = await getStoredSession();
+  if (!current?.refreshToken) return false;
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), REFRESH_TIMEOUT_MS);
+      try {
+        const response = await fetch(buildApiUrl('/api/v1/auth/refresh'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: current.refreshToken }),
+          signal: controller.signal,
+        });
+        if (!response.ok) return false;
+        const payload = (await response.json()) as ApiEnvelope<AuthResult>;
+        const next = storedSessionFromAuthResult(payload?.data, current.profile);
+        if (!next) return false;
+        await saveSession(next);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        clearTimeout(timeout);
+      }
+    })().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+async function performFetch(
   path: string,
-  init: RequestInit = {},
-  timeoutMs = DEFAULT_TIMEOUT_MS
+  init: RequestInit,
+  timeoutMs: number,
+  options: RequestOptions,
+  isRetry: boolean
 ): Promise<Response> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  let response: Response;
 
   try {
-    const response = await fetch(buildApiUrl(path), {
+    const headers = new Headers(init.headers ?? undefined);
+    if (!options.skipAuth) {
+      const session = await getStoredSession();
+      if (session?.accessToken && !headers.has('Authorization')) {
+        headers.set('Authorization', `Bearer ${session.accessToken}`);
+      }
+    }
+
+    response = await fetch(buildApiUrl(path), {
       ...init,
+      headers,
       signal: controller.signal,
     });
+
+    if (response.status === 401 && !options.skipAuth && !isRetry) {
+      clearTimeout(timeout);
+      const refreshed = await refreshAccessToken();
+      if (refreshed) {
+        return performFetch(path, init, timeoutMs, options, true);
+      }
+      await clearSession();
+      throw await parseErrorResponse(response);
+    }
 
     if (!response.ok) {
       throw await parseErrorResponse(response);
@@ -93,6 +144,15 @@ export async function fetchApi(
   }
 }
 
+export async function fetchApi(
+  path: string,
+  init: RequestInit = {},
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  options: RequestOptions = {}
+): Promise<Response> {
+  return performFetch(path, init, timeoutMs, options, false);
+}
+
 async function parseJson<T>(response: Response): Promise<T> {
   try {
     return (await response.json()) as T;
@@ -104,18 +164,20 @@ async function parseJson<T>(response: Response): Promise<T> {
 export async function requestJson<T>(
   path: string,
   init: RequestInit = {},
-  timeoutMs = DEFAULT_TIMEOUT_MS
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  options: RequestOptions = {}
 ): Promise<T> {
-  const response = await fetchApi(path, init, timeoutMs);
+  const response = await fetchApi(path, init, timeoutMs, options);
   return parseJson<T>(response);
 }
 
 export async function requestEnvelope<T>(
   path: string,
   init: RequestInit = {},
-  timeoutMs = DEFAULT_TIMEOUT_MS
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  options: RequestOptions = {}
 ): Promise<T> {
-  const payload = await requestJson<ApiEnvelope<T>>(path, init, timeoutMs);
+  const payload = await requestJson<ApiEnvelope<T>>(path, init, timeoutMs, options);
   if (!payload || typeof payload !== 'object' || !('data' in payload)) {
     throw new ApiError(500, 'Unexpected response from the server.', 'INVALID_RESPONSE');
   }
