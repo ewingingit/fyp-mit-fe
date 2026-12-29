@@ -12,9 +12,11 @@ import { PhraseActionsCard } from '@/features/create/components/phrase-actions-c
 import { PhraseComposerCard } from '@/features/create/components/phrase-composer-card';
 import { usePhraseAudition } from '@/features/create/hooks/use-phrase-audition';
 import { usePhraseDraft } from '@/features/create/hooks/use-phrase-draft';
+import { useCalibrationStatus } from '@/features/calibration/calibration-status';
 
 export default function CreateSentenceScreen() {
   const router = useRouter();
+  const calibrationStatus = useCalibrationStatus();
   const draft = usePhraseDraft();
   const audition = usePhraseAudition({
     draftRevision: draft.draftRevision,
@@ -74,9 +76,11 @@ export default function CreateSentenceScreen() {
         <ScreenHeader title="Create Sentence" />
 
         <CalibrationBanner
-          isCalibrated={draft.isCalibrated}
-          source={draft.calibrationSource}
+          isCalibrated={calibrationStatus.isCalibrated}
+          isLoading={calibrationStatus.isLoading}
+          hasError={Boolean(calibrationStatus.error)}
           onCalibrate={() => router.push(ROUTES.calibration)}
+          onRetry={calibrationStatus.refresh}
         />
 
         <PhraseComposerCard

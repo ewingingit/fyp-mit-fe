@@ -238,7 +238,12 @@ export default function TherapySessionScreen() {
   const router = useRouter();
   const theme = useTheme();
   const { phraseId } = useLocalSearchParams<{ phraseId?: string }>();
-  const { isCalibrated } = useCalibrationStatus();
+  const {
+    isCalibrated,
+    isLoading: isCalibrationLoading,
+    error: calibrationError,
+    refresh: refreshCalibration,
+  } = useCalibrationStatus();
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
   const [phrase, setPhrase] = useState<Phrase | null>(null);
@@ -1197,6 +1202,43 @@ export default function TherapySessionScreen() {
       lastTapRef.current = relative;
       tapTimestampsRef.current.push(relative);
     }
+  }
+
+  if (isCalibrationLoading) {
+    return (
+      <Screen>
+        <ScreenHeader
+          title="Checking calibration"
+          subtitle="Confirming your saved voice calibration before starting the session."
+        />
+        <PlaceholderCard
+          icon={{ ios: 'mic', android: 'mic', web: 'mic' }}
+          title="Checking voice calibration…"
+          body="Looking for an existing calibration recording on your account."
+        >
+          <ActivityIndicator size="small" color={theme.primary} />
+        </PlaceholderCard>
+      </Screen>
+    );
+  }
+
+  if (calibrationError) {
+    return (
+      <Screen>
+        <ScreenHeader title="Calibration unavailable" />
+        <PlaceholderCard
+          icon={{ ios: 'exclamationmark.triangle', android: 'warning', web: 'warning' }}
+          title="Couldn’t check voice calibration"
+          body={calibrationError}
+        >
+          <AppButton
+            label="Try again"
+            variant="secondary"
+            onPress={refreshCalibration}
+          />
+        </PlaceholderCard>
+      </Screen>
+    );
   }
 
   if (!isCalibrated) {

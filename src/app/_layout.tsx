@@ -10,22 +10,22 @@ import { TamaguiProvider } from 'tamagui';
 import { ROUTES } from '@/constants/routes';
 import { Colors } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/features/auth/auth-context';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { CalibrationStatusProvider } from '@/features/calibration/calibration-status';
+import { ThemeModeProvider, useThemeMode } from '@/features/theme/theme-context';
 import { config } from '../../tamagui.config';
 
 SplashScreen.preventAutoHideAsync();
 
 function RootNavigator() {
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
-  const theme = Colors[isDark ? 'dark' : 'light'];
+  const { mode, isDark, isReady } = useThemeMode();
+  const theme = Colors[mode];
   const baseTheme = isDark ? DarkTheme : DefaultTheme;
   const { user, isLoading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
 
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading || !isReady) return;
 
     SplashScreen.hide();
 
@@ -35,7 +35,7 @@ function RootNavigator() {
     } else if (user && inAuthGroup) {
       router.replace(ROUTES.therapy);
     }
-  }, [user, isLoading, segments, router]);
+  }, [user, isLoading, isReady, segments, router]);
 
   const navigationTheme = {
     ...baseTheme,
@@ -53,7 +53,7 @@ function RootNavigator() {
   return (
     <ThemeProvider value={navigationTheme}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      {isLoading ? (
+      {isLoading || !isReady ? (
         <View style={{ flex: 1, backgroundColor: theme.background }} />
       ) : (
         <Stack
@@ -75,15 +75,24 @@ function RootNavigator() {
   );
 }
 
-export default function RootLayout() {
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
+function RootLayoutContent() {
+  const { mode } = useThemeMode();
 
   return (
-    <TamaguiProvider config={config} defaultTheme={isDark ? 'dark' : 'light'}>
+    <TamaguiProvider config={config} defaultTheme={mode}>
       <AuthProvider>
-        <RootNavigator />
+        <CalibrationStatusProvider>
+          <RootNavigator />
+        </CalibrationStatusProvider>
       </AuthProvider>
     </TamaguiProvider>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <ThemeModeProvider>
+      <RootLayoutContent />
+    </ThemeModeProvider>
   );
 }

@@ -12,7 +12,7 @@ The app is a client for the MIT backend API. The backend owns phrase storage, re
 - **Bottom tabs (post-welcome):**
   1. **Perform Therapy** (`/therapy`) — phrase library and entry point for six-step sessions.
   2. **Create Sentence** (`/create`) — phrase composer, tempo selection, transient Test Phrase audition, and Save Phrase workflow.
-  3. **Calibration** (`/calibration`) — voice calibration *(placeholder; prototype status)*.
+  3. **Calibration** (`/calibration`) — record and save a sustained-vowel voice calibration.
   4. **History** (`/history`) — past attempts, accuracy results, and recordings *(placeholder)*.
 - **Stack routes:**
   - `/session/[phraseId]` — six-step MIT therapy session.
@@ -26,7 +26,7 @@ The app is a client for the MIT backend API. The backend owns phrase storage, re
 | Perform Therapy phrase library (fetch phrases, reference audio preview, loading/empty/error states) | Implemented |
 | Six-step therapy session | Implemented |
 | Attempt evaluation polling and attempt detail screen | Implemented |
-| Calibration screen and real calibration state | Placeholder — status is hardcoded complete in `src/features/calibration/calibration-status.ts` |
+| Calibration recording, upload, and user-scoped status | Implemented |
 | Create Sentence composer, BPM selection (25–70), Save Phrase with draft/error handling | Implemented |
 | Test Phrase audio audition (transient preview with synchronized metronome, Stop/Replay) | Implemented |
 | History list and recording playback | Placeholder (includes a temporary link to an attempt scaffold) |
@@ -59,6 +59,8 @@ Endpoints currently used:
 - `POST /api/v1/phrases` (Save Phrase only; synthesizes/uploads reference audio)
 - `POST /api/v1/phrases/preview` (Test Phrase only; transient WAV bytes, no persistence)
 - `GET /api/v1/phrases/{id}/reference-audio`
+- `GET /api/v1/calibrations` (current user's calibration status)
+- `POST /api/v1/calibrations` (sustained-vowel calibration upload)
 - `POST /api/v1/sessions`
 - `GET /api/v1/sessions/{id}`
 - `POST /api/v1/sessions/{id}/attempts` (multipart audio upload)
@@ -97,9 +99,11 @@ Endpoints currently used:
    EXPO_PUBLIC_API_URL=http://<backend-host>:8000
    ```
 
-   - Android emulator: `http://10.0.2.2:8000`
-   - iOS simulator / web: `http://127.0.0.1:8000`
-   - Physical device: use your computer's LAN IP; the device and computer must be on the same network.
+   - Android emulator: `http://10.0.2.2:8001`
+   - iOS simulator / web: `http://127.0.0.1:8001`
+   - Physical device: use your computer's LAN IP and port `8001`, e.g. `http://192.168.1.20:8001`; the device and computer must be on the same network.
+
+   `npm start` runs a local API proxy on port `8001` that forwards to the FastAPI backend on `127.0.0.1:8000`, so devices on the LAN can reach it even when the backend only listens on loopback or Windows Firewall blocks `python.exe` on public networks. Start the backend on port `8000`, then run `npm start`. Use `npm run proxy` to run the proxy on its own.
 
    `EXPO_PUBLIC_*` values are inlined at bundle time, so restart the dev server after changing the URL.
 
@@ -107,9 +111,11 @@ Endpoints currently used:
 
    ```bash
    npm start
-   # or
+   # or, to start only Expo if the proxy is already running:
    npx expo start
    ```
+
+   Pass `-c` to clear the cache after changing `.env.local` (e.g. `npm start -- -c`).
 
    Then open the app:
 
@@ -140,7 +146,7 @@ Endpoints currently used:
 
 | Script | Purpose |
 | --- | --- |
-| `npm start` | Start the Expo dev server |
+| `npm start` | Start the local API proxy and the Expo dev server |
 | `npm run android` | Start and open on Android |
 | `npm run ios` | Start and open on iOS |
 | `npm run web` | Start and open on web |
@@ -159,7 +165,7 @@ src/
       _layout.tsx
       therapy.tsx         Perform Therapy phrase library
       create.tsx          Create Sentence composer
-      calibration.tsx     Calibration (placeholder)
+      calibration.tsx     Calibration capture and status
       history.tsx         History (placeholder)
     session/[phraseId].tsx  Six-step therapy session
     attempt/[attemptId].tsx Attempt detail / accuracy feedback
@@ -170,7 +176,7 @@ src/
   features/
     therapy/              Session UI, intro overlays, step activity, hooks
     attempts/             Accuracy breakdown, polling helpers
-    calibration/          Prototype calibration status
+    calibration/          Calibration status provider, capture UI, upload hook
     create/               Sentence draft rules, composer components, save/audition hooks
   hooks/                  Theme, color scheme, reduced motion
   utils/                  Error formatting, score/time helpers
@@ -188,7 +194,7 @@ src/
 
 ## Troubleshooting
 
-- **“Could not reach the server” / network errors** — confirm the backend is running, `EXPO_PUBLIC_API_URL` is correct for your target (emulator vs physical device), and the device can reach that host.
+- **“Could not reach the server” / network errors** — confirm the backend is running on port `8000`, `npm start` (which runs the API proxy on port `8001`) is active, and `EXPO_PUBLIC_API_URL` points at the right host and port (`8001` for the proxy, `8000` only if the backend itself is bound to `0.0.0.0` and allowed through the firewall). If the backend or proxy was just restarted, retry the calibration check from the app.
 - **Microphone unavailable** — verify OS permission for Expo Go or the development build, then retry the recording step.
 - **Audio preview/recording fails on web** — use a physical device, emulator, or development build for full audio behavior.
 - **Updated `.env.local` has no effect** — restart `npx expo start` with a clean cache: `npx expo start -c`.
@@ -197,7 +203,7 @@ src/
 
 - Attempt evaluation is asynchronous and server-side. The UI displays pending/processing/failed states without placeholder scores.
 - Reference audio and attempt recordings are served through backend-authorized endpoints; the app does not expose storage credentials or private paths.
-- Calibration is currently a prototype flag, not a persisted backend/device calibration result. Calibration and History functionality is still to be implemented per the outline above.
+- Calibration status is read from the signed-in patient's stored calibration rows; a calibration counts as present only when it has a stored recording path. Status fails closed while loading or unavailable, and new calibration recordings are uploaded through `POST /api/v1/calibrations`.
 - **Test Phrase preview:** audition calls `POST /api/v1/phrases/preview`, which synthesizes and streams WAV bytes without creating a phrase, Storage object, session, attempt, score, or History entry. Sentence/BPM edits invalidate the preview, stop playback, and release the transient local audio file; only Save Phrase persists the phrase.
 - **BPM ranges:** Create Sentence and Test Phrase follow the 25–70 BPM requirement (matching backend preview validation 25–70); backend `PhraseCreate.bpm` accepts 25–200.
 - Live syllable counting mirrors the backend spelling heuristic for immediate feedback; the backend re-validates with its syllabification service on save and remains authoritative.

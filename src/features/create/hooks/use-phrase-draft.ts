@@ -63,7 +63,7 @@ function resolveDraftStatus(args: {
 }
 
 export function usePhraseDraft() {
-  const { isCalibrated, source: calibrationSource } = useCalibrationStatus();
+  const { isCalibrated } = useCalibrationStatus();
   const [text, setTextState] = useState('');
   const [bpm, setBpmState] = useState(DEFAULT_BPM);
   const [draftRevision, setDraftRevision] = useState(0);
@@ -159,7 +159,6 @@ export function usePhraseDraft() {
     isSaving,
     saveError,
     isCalibrated,
-    calibrationSource,
     canTest,
     canSave,
     updateText,

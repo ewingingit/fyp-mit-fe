@@ -36,6 +36,22 @@ export type EvaluationStatus = 'pending' | 'processing' | 'completed' | 'failed'
 
 export type SessionStatus = 'in_progress' | 'completed';
 
+export type VocalCalibration = {
+  id: string;
+  vowel: 'aah' | 'uhh';
+  f0_hz: number;
+  low_hz: number;
+  high_hz: number;
+  interval_semitones: number;
+  voiced_ratio?: number | null;
+  stability_semitones?: number | null;
+  voiced_frame_count?: number | null;
+  recording_duration_ms?: number | null;
+  recording_path?: string | null;
+  extractor_version?: string | null;
+  created_at: string;
+};
+
 export type AttemptResult = {
   id: string;
   session_id: string;

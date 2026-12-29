@@ -33,6 +33,22 @@ export function getRecordingUploadInfo(uri: string): RecordingUpload {
   };
 }
 
+async function appendRecording(formData: FormData, upload: RecordingUpload) {
+  if (Platform.OS === 'web') {
+    const response = await fetch(upload.uri);
+    const blob = await response.blob();
+    const browserFile = new File([blob], upload.filename, { type: upload.contentType });
+    formData.append('recording', browserFile, upload.filename);
+    return;
+  }
+
+  formData.append('recording', {
+    uri: upload.uri,
+    name: upload.filename,
+    type: upload.contentType,
+  } as unknown as Blob);
+}
+
 export async function buildAttemptFormData(
   uri: string,
   metadata: AttemptMetadata
@@ -47,19 +63,17 @@ export async function buildAttemptFormData(
       recording_content_type: upload.contentType,
     })
   );
+  await appendRecording(formData, upload);
+  return formData;
+}
 
-  if (Platform.OS === 'web') {
-    const response = await fetch(uri);
-    const blob = await response.blob();
-    const browserFile = new File([blob], upload.filename, { type: upload.contentType });
-    formData.append('recording', browserFile, upload.filename);
-  } else {
-    formData.append('recording', {
-      uri: upload.uri,
-      name: upload.filename,
-      type: upload.contentType,
-    } as unknown as Blob);
-  }
-
+export async function buildCalibrationFormData(
+  uri: string,
+  vowel: 'aah' | 'uhh'
+): Promise<FormData> {
+  const upload = getRecordingUploadInfo(uri);
+  const formData = new FormData();
+  formData.append('metadata', JSON.stringify({ vowel }));
+  await appendRecording(formData, upload);
   return formData;
 }

@@ -43,11 +43,12 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "expo start",
+    "start": "node scripts/start-dev.js",
     "reset-project": "node ./scripts/reset-project.js",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
-    "web": "expo start --web",
+    "android": "node scripts/start-dev.js --android",
+    "ios": "node scripts/start-dev.js --ios",
+    "web": "node scripts/start-dev.js --web",
+    "proxy": "node scripts/api-proxy.js",
     "lint": "expo lint"
   },
   "private": true

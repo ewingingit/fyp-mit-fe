@@ -1,51 +1,68 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/icon';
 import { useTheme } from '@/hooks/use-theme';
 
 type CalibrationBannerProps = {
   isCalibrated: boolean;
-  source: 'prototype' | 'backend';
+  isLoading: boolean;
+  hasError: boolean;
   onCalibrate: () => void;
+  onRetry: () => void;
 };
 
 export function CalibrationBanner({
   isCalibrated,
-  source,
+  isLoading,
+  hasError,
   onCalibrate,
+  onRetry,
 }: CalibrationBannerProps) {
   const theme = useTheme();
-  const accent = isCalibrated ? theme.sage : theme.coral;
-  const tint = isCalibrated ? theme.sageSoft : theme.coralSoft;
+  const showCalibrated = isCalibrated && !isLoading && !hasError;
+  const accent = isLoading ? theme.primary : showCalibrated ? theme.sage : theme.coral;
+  const tint = isLoading ? theme.primarySoft : showCalibrated ? theme.sageSoft : theme.coralSoft;
 
-  const title = isCalibrated
-    ? source === 'prototype'
-      ? 'Calibrated (prototype)'
-      : 'Voice calibrated'
-    : 'Calibrate to test and save';
+  const title = isLoading
+    ? 'Checking voice calibration…'
+    : hasError
+      ? 'Couldn’t check voice calibration'
+      : showCalibrated
+        ? 'Voice calibrated'
+        : 'Calibrate to test and save';
+
+  const actionLabel = hasError ? 'Retry' : 'Calibrate';
+  const actionAccessibilityLabel = hasError
+    ? 'Retry voice calibration check'
+    : 'Go to Calibration';
+  const showAction = !isLoading && !showCalibrated;
 
   return (
     <View
       style={[styles.container, { backgroundColor: tint, borderColor: accent }]}
       accessibilityLiveRegion="polite"
     >
-      <AppIcon
-        name={
-          isCalibrated
-            ? { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }
-            : { ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' }
-        }
-        size={18}
-        color={accent}
-      />
+      {isLoading ? (
+        <ActivityIndicator size="small" color={accent} />
+      ) : (
+        <AppIcon
+          name={
+            showCalibrated
+              ? { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }
+              : { ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' }
+          }
+          size={18}
+          color={accent}
+        />
+      )}
 
       <Text style={[styles.title, { color: theme.text }]}>{title}</Text>
 
-      {!isCalibrated ? (
+      {showAction ? (
         <Pressable
-          onPress={onCalibrate}
+          onPress={hasError ? onRetry : onCalibrate}
           accessibilityRole="button"
-          accessibilityLabel="Go to Calibration"
+          accessibilityLabel={actionAccessibilityLabel}
           style={({ pressed }) => [
             styles.action,
             {
@@ -55,7 +72,7 @@ export function CalibrationBanner({
             },
           ]}
         >
-          <Text style={[styles.actionText, { color: theme.primary }]}>Calibrate</Text>
+          <Text style={[styles.actionText, { color: theme.primary }]}>{actionLabel}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -74,12 +91,14 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
+    minWidth: 0,
     fontSize: 14,
     lineHeight: 19,
     fontWeight: '700',
   },
   action: {
-    minHeight: 36,
+    minHeight: 44,
+    minWidth: 44,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 14,

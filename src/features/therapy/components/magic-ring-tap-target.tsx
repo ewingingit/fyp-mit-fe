@@ -3,7 +3,7 @@ import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-nat
 
 import { AppIcon } from '@/components/ui/icon';
 import { MagicRings } from '@/components/ui/magic-ring';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useThemeMode } from '@/features/theme/theme-context';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -23,7 +23,7 @@ export function MagicRingTapTarget({
   size = 224,
 }: MagicRingTapTargetProps) {
   const theme = useTheme();
-  const colorScheme = useColorScheme();
+  const { isDark } = useThemeMode();
   const reducedMotion = useReducedMotion();
   const [pressScale] = useState(() => new Animated.Value(1));
 
@@ -83,7 +83,7 @@ export function MagicRingTapTarget({
           expansion={0.1}
           clickBurst={false}
           intro
-          theme={colorScheme === 'dark' ? 'dark' : 'light'}
+          theme={isDark ? 'dark' : 'light'}
           opacity={0.95}
         />
       </View>

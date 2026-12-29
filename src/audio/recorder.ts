@@ -4,8 +4,18 @@ import {
   type AudioRecorder,
 } from 'expo-audio';
 
-export async function requestMicrophoneAccess(): Promise<boolean> {
+export type MicrophonePermissionResult = {
+  granted: boolean;
+  canAskAgain: boolean;
+};
+
+export async function requestMicrophonePermission(): Promise<MicrophonePermissionResult> {
   const permission = await requestRecordingPermissionsAsync();
+  return { granted: permission.granted, canAskAgain: permission.canAskAgain };
+}
+
+export async function requestMicrophoneAccess(): Promise<boolean> {
+  const permission = await requestMicrophonePermission();
   return permission.granted;
 }
 

@@ -6,6 +6,7 @@ import type { UserRole } from '@/api/types';
 import { Screen } from '@/components/layout/screen';
 import { AppButton } from '@/components/ui/app-button';
 import { AppIcon } from '@/components/ui/icon';
+import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { useAuth } from '@/features/auth/auth-context';
 import { AuthField } from '@/features/auth/components/auth-field';
 import { RoleSelector } from '@/features/auth/components/role-selector';
@@ -93,6 +94,9 @@ export default function LoginScreen() {
   return (
     <Screen edges={['top', 'bottom', 'left', 'right']}>
       <View style={styles.container}>
+        <View style={styles.topBar}>
+          <ThemeToggle />
+        </View>
         <View style={styles.brand}>
           <View style={[styles.brandIcon, { backgroundColor: theme.primarySoft }]}>
             <AppIcon
@@ -292,6 +296,9 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     gap: 18,
     paddingTop: 8,
+  },
+  topBar: {
+    alignItems: 'flex-end',
   },
   brand: {
     alignItems: 'center',

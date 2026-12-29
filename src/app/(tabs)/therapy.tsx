@@ -19,7 +19,12 @@ import { getUserFacingError } from '@/utils/errors';
 export default function TherapyScreen() {
   const router = useRouter();
   const theme = useTheme();
-  const { isCalibrated, source } = useCalibrationStatus();
+  const {
+    isCalibrated,
+    isLoading: isCalibrationLoading,
+    error: calibrationError,
+    refresh: refreshCalibration,
+  } = useCalibrationStatus();
   const preview = useReferenceAudioPreview();
 
   const [phrases, setPhrases] = useState<Phrase[]>([]);
@@ -56,6 +61,25 @@ export default function TherapyScreen() {
     router.push(ROUTES.session(phrase.id));
   };
 
+  const showCalibrated = isCalibrated && !isCalibrationLoading && !calibrationError;
+  const bannerAccent = isCalibrationLoading
+    ? theme.primary
+    : showCalibrated
+      ? theme.sage
+      : theme.coral;
+  const bannerTint = isCalibrationLoading
+    ? theme.primarySoft
+    : showCalibrated
+      ? theme.sageSoft
+      : theme.coralSoft;
+  const bannerTitle = isCalibrationLoading
+    ? 'Checking voice calibration…'
+    : calibrationError
+      ? 'Couldn’t check voice calibration'
+      : showCalibrated
+        ? 'Voice calibrated'
+        : 'Voice calibration needed before recording';
+
   return (
     <Screen>
       <ScreenHeader
@@ -67,21 +91,25 @@ export default function TherapyScreen() {
         style={[
           styles.calibrationRow,
           {
-            backgroundColor: isCalibrated ? theme.sageSoft : theme.coralSoft,
-            borderColor: isCalibrated ? theme.sage : theme.coral,
+            backgroundColor: bannerTint,
+            borderColor: bannerAccent,
           },
         ]}
         accessibilityLiveRegion="polite"
       >
-        <AppIcon
-          name={
-            isCalibrated
-              ? { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }
-              : { ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' }
-          }
-          size={20}
-          color={isCalibrated ? theme.sage : theme.coral}
-        />
+        {isCalibrationLoading ? (
+          <ActivityIndicator size="small" color={bannerAccent} />
+        ) : (
+          <AppIcon
+            name={
+              showCalibrated
+                ? { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }
+                : { ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' }
+            }
+            size={20}
+            color={bannerAccent}
+          />
+        )}
         <Text
           style={{
             color: theme.text,
@@ -89,29 +117,33 @@ export default function TherapyScreen() {
             lineHeight: 20,
             fontWeight: '700',
             flex: 1,
+            minWidth: 0,
           }}
         >
-          {isCalibrated
-            ? source === 'prototype'
-              ? 'Calibration complete (prototype status)'
-              : 'Voice calibration ready'
-            : 'Voice calibration needed before recording'}
+          {bannerTitle}
         </Text>
-        {!isCalibrated ? (
+        {!isCalibrationLoading && (calibrationError || !showCalibrated) ? (
           <Pressable
-            onPress={() => router.push(ROUTES.calibration)}
+            onPress={
+              calibrationError ? refreshCalibration : () => router.push(ROUTES.calibration)
+            }
             accessibilityRole="button"
-            accessibilityLabel="Go to Calibration"
+            accessibilityLabel={
+              calibrationError ? 'Retry voice calibration check' : 'Go to Calibration'
+            }
             style={({ pressed }) => ({
+              minHeight: 44,
+              minWidth: 44,
+              alignItems: 'center',
+              justifyContent: 'center',
               paddingHorizontal: 12,
-              paddingVertical: 8,
               borderRadius: 999,
               backgroundColor: theme.surface,
               opacity: pressed ? 0.78 : 1,
             })}
           >
             <Text style={{ color: theme.primary, fontSize: 13, fontWeight: '800' }}>
-              Calibrate
+              {calibrationError ? 'Retry' : 'Calibrate'}
             </Text>
           </Pressable>
         ) : null}
