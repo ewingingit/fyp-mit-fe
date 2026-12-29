@@ -661,7 +661,7 @@ export function MagicRings({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants">
       {width > 0 && height > 0 && (
-        <Svg width={width} height={height} style={styles.canvas} pointerEvents="none">
+        <Svg width={width} height={height} style={[styles.canvas, { pointerEvents: 'none' }]}>
           <G>
             {haloPaths.map((seg, i) =>
               HALO_LAYERS.map((layer, l) => (

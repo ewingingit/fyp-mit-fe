@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Platform, Text, View } from 'react-native';
 
 import { Screen } from '@/components/layout/screen';
 import { AppButton } from '@/components/ui/app-button';
@@ -53,12 +53,12 @@ export default function WelcomeScreen() {
           Animated.timing(fade, {
             toValue: 1,
             duration: 500,
-            useNativeDriver: true,
+            useNativeDriver: Platform.OS !== 'web',
           }),
           Animated.timing(lift, {
             toValue: 0,
             duration: 500,
-            useNativeDriver: true,
+            useNativeDriver: Platform.OS !== 'web',
           }),
         ]).start();
       })

@@ -1,0 +1,84 @@
+export type ApiEnvelope<T> = {
+  code: number;
+  message: string;
+  data: T;
+};
+
+export type SyllableStress = 'low' | 'high';
+
+export type Syllable = {
+  text: string;
+  stress: SyllableStress;
+  onset_ms: number;
+};
+
+export type Phrase = {
+  id: string;
+  text: string;
+  question_prompt: string;
+  bpm: number;
+  syllables: Syllable[];
+  syllable_onsets_ms: number[];
+  reference_f0_hz: number[];
+  reference_audio_path: string | null;
+  created_at: string;
+  syllable_count?: number | null;
+  calibration_id?: string | null;
+  target_low_hz?: number | null;
+  target_high_hz?: number | null;
+  synthesis_engine?: string | null;
+  soulx_prompt_id?: string | null;
+  /** Present only once the backend exposes it on the phrase payload. */
+  last_attempted?: string | null;
+};
+
+export type EvaluationStatus = 'pending' | 'processing' | 'completed' | 'failed';
+
+export type SessionStatus = 'in_progress' | 'completed';
+
+export type AttemptResult = {
+  id: string;
+  session_id: string;
+  phase_number: number;
+  attempt_number: number;
+  recording_path: string | null;
+  evaluation_status: EvaluationStatus;
+  pronunciation_score: number | null;
+  prosody_score: number | null;
+  pitch_score: number | null;
+  passed: boolean;
+  overridden: boolean;
+  error_code: string | null;
+  error_message: string | null;
+  created_at: string;
+};
+
+export type TherapySession = {
+  id: string;
+  phrase_id: string;
+  current_phase: 1 | 2 | 3 | 4 | 5;
+  status: SessionStatus;
+  final_pronunciation_score: number | null;
+  final_prosody_score: number | null;
+  final_pitch_score: number | null;
+  next_steps_comment: string | null;
+  started_at: string;
+  completed_at: string | null;
+  phase_results: AttemptResult[] | null;
+};
+
+export type AttemptMetadata = {
+  phase_number: 3 | 4 | 5;
+  attempt_number: number;
+  tap_timestamps_ms: number[];
+  active_start_ms: number;
+  active_end_ms: number;
+  recording_filename?: string | null;
+  recording_content_type?: string | null;
+};
+
+export type RecordingUpload = {
+  uri: string;
+  filename: string;
+  contentType: string;
+};
