@@ -1,56 +1,197 @@
-# Welcome to your Expo app 👋
+# MIT Therapy (Mobile Frontend)
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+An Expo / React Native app for **Melodic Intonation Therapy (MIT)** — a calm, paced mobile workspace for intoned speech practice.
 
-## Get started
+The app is a client for the MIT backend API. The backend owns phrase storage, reference audio, attempt evaluation, and accuracy scoring; this repo handles the clinician/patient-facing workflow, audio capture and playback, and display of returned results.
 
-1. Install dependencies
+## Tentative app outline
+
+### Navigation
+
+- **Welcome (`/`)** — first-launch welcome screen with a **Start** button. Returning users are redirected straight to Perform Therapy. First-launch state is persisted with AsyncStorage.
+- **Bottom tabs (post-welcome):**
+  1. **Perform Therapy** (`/therapy`) — phrase library and entry point for six-step sessions.
+  2. **Create Sentence** (`/create`) — phrase composer and audition workflow *(placeholder)*.
+  3. **Calibration** (`/calibration`) — voice calibration *(placeholder; prototype status)*.
+  4. **History** (`/history`) — past attempts, accuracy results, and recordings *(placeholder)*.
+- **Stack routes:**
+  - `/session/[phraseId]` — six-step MIT therapy session.
+  - `/attempt/[attemptId]` — attempt detail with accuracy breakdown.
+
+### Current implementation status
+
+| Area | Status |
+| --- | --- |
+| Welcome / first-launch flow | Implemented |
+| Perform Therapy phrase library (fetch phrases, reference audio preview, loading/empty/error states) | Implemented |
+| Six-step therapy session | Implemented |
+| Attempt evaluation polling and attempt detail screen | Implemented |
+| Calibration screen and real calibration state | Placeholder — status is hardcoded complete in `src/features/calibration/calibration-status.ts` |
+| Create Sentence composer, BPM selection, Test Phrase audition, Save Phrase | Placeholder |
+| History list and recording playback | Placeholder (includes a temporary link to an attempt scaffold) |
+| Client-side live pitch/timing cues | Not yet implemented |
+
+### Six-step clinical workflow
+
+Selecting a phrase in Perform Therapy starts a session at `/session/[phraseId]`. Each step opens with a tap-through intro overlay, then runs its activity:
+
+1. **Metronome Primer** — listen to the metronome at the phrase tempo.
+2. **Tap Sync Check** — tap the orb in time with the metronome.
+3. **Listen & Tap** — reference phrase plays with the metronome; tap along without singing.
+4. **Faded Unison** — four trials with cue volume fading 100% → 75% → 50% → 25%; patient audio is recorded.
+5. **Delayed Recall** — model plays once, then after a silent pause the patient sings independently while tapping; audio is recorded.
+6. **Functional Test** — contextual prompt is shown/spoken, and the patient responds; audio is recorded.
+
+Clinical vocal steps 4–6 map to backend evaluation phases 3–5 and are uploaded as session attempts. The client polls evaluation (`pending → processing → completed | failed`) and never fabricates scores. Steps 1–3 stay local. Clinical step numbers are intentionally distinct from backend evaluation phase numbers.
+
+### Backend integration
+
+All API requests go through `src/api/client.ts`. Configure the backend base URL with `EXPO_PUBLIC_API_URL`:
+
+- **Android emulator default:** `http://10.0.2.2:8000`
+- **iOS simulator / web default:** `http://127.0.0.1:8000`
+- **Physical device:** set `EXPO_PUBLIC_API_URL` to your computer's LAN address, e.g. `http://192.168.1.20:8000`
+
+Endpoints currently used:
+
+- `GET /api/v1/phrases`
+- `GET /api/v1/phrases/{id}/reference-audio`
+- `POST /api/v1/sessions`
+- `GET /api/v1/sessions/{id}`
+- `POST /api/v1/sessions/{id}/attempts` (multipart audio upload)
+- `GET /api/v1/attempts/{id}`
+- `POST /api/v1/attempts/{id}/override`
+
+## Prerequisites
+
+- **Node.js 22.13+** (Expo SDK 58 requirement; Node 24 LTS works)
+- **npm** (this repo uses `package-lock.json`)
+- **MIT backend API** running and reachable from the device/emulator (default port `8000`)
+- One of:
+  - **Expo Go** on a physical Android/iOS device
+  - Android emulator
+  - iOS simulator (macOS only)
+  - A web browser (limited; microphone/audio behavior varies by browser)
+- A development build via EAS or `npx expo run:ios|android` if a native module is not available in Expo Go
+
+## Getting started
+
+1. **Install dependencies**
 
    ```bash
    npm install
    ```
 
-2. Start the app
+2. **Start the backend API**
+
+   Run the MIT backend separately on port `8000` (or whatever host/port you choose).
+
+3. **Configure the API URL**
+
+   Create a `.env.local` file in the project root (it is gitignored):
 
    ```bash
+   EXPO_PUBLIC_API_URL=http://<backend-host>:8000
+   ```
+
+   - Android emulator: `http://10.0.2.2:8000`
+   - iOS simulator / web: `http://127.0.0.1:8000`
+   - Physical device: use your computer's LAN IP; the device and computer must be on the same network.
+
+   `EXPO_PUBLIC_*` values are inlined at bundle time, so restart the dev server after changing the URL.
+
+4. **Start the Expo dev server**
+
+   ```bash
+   npm start
+   # or
    npx expo start
    ```
 
-In the output, you'll find options to open the app in a
+   Then open the app:
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+   | Command | Target |
+   | --- | --- |
+   | `npm run android` | Android emulator / connected device |
+   | `npm run ios` | iOS simulator (macOS) |
+   | `npm run web` | Web browser |
+   | Scan the QR code in Expo Go | Physical device |
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+   The first launch shows the Welcome screen. Tap **Start** to enter Perform Therapy.
 
-## Get a fresh project
+   If a native module is missing from Expo Go, create a development build instead:
 
-When you're ready, run:
+   ```bash
+   npx expo run:android
+   # or
+   npx expo run:ios
+   # or in the cloud
+   npx eas-cli@latest build --profile development
+   ```
 
-```bash
-npm run reset-project
+5. **Grant microphone permission**
+
+   Recording steps and calibration require microphone access. Accept the permission prompt on first use (`expo-audio` is configured in `app.json`).
+
+## Scripts
+
+| Script | Purpose |
+| --- | --- |
+| `npm start` | Start the Expo dev server |
+| `npm run android` | Start and open on Android |
+| `npm run ios` | Start and open on iOS |
+| `npm run web` | Start and open on web |
+| `npm run lint` | Run ESLint via Expo |
+| `npx tsc --noEmit` | Type-check the project |
+
+> `npm run reset-project` is the template's starter-reset script and will move the current app code into `example/`. Do not run it for this project.
+
+## Project structure
+
+```text
+src/
+  app/                    Expo Router routes
+    index.tsx             Welcome / first-launch screen
+    (tabs)/               Bottom-tab screens
+      _layout.tsx
+      therapy.tsx         Perform Therapy phrase library
+      create.tsx          Create Sentence (placeholder)
+      calibration.tsx     Calibration (placeholder)
+      history.tsx         History (placeholder)
+    session/[phraseId].tsx  Six-step therapy session
+    attempt/[attemptId].tsx Attempt detail / accuracy feedback
+  api/                    Typed API client and endpoint wrappers
+  audio/                  Recording, metronome, reference audio, uploads
+  components/             Shared layout and UI primitives
+  constants/              Theme, routes
+  features/
+    therapy/              Session UI, intro overlays, step activity, hooks
+    attempts/             Accuracy breakdown, polling helpers
+    calibration/          Prototype calibration status
+  hooks/                  Theme, color scheme, reduced motion
+  utils/                  Error formatting, score/time helpers
+.agents/skills/           UI direction and backend-context references
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## Tech stack
 
-### Other setup steps
+- Expo SDK 58 / React Native 0.88 / React 19
+- Expo Router (file-based routing, typed routes)
+- TypeScript
+- Tamagui
+- `expo-audio` (playback, metronome support, recording)
+- React Native Reanimated, Gesture Handler, SVG
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Troubleshooting
 
-## Learn more
+- **“Could not reach the server” / network errors** — confirm the backend is running, `EXPO_PUBLIC_API_URL` is correct for your target (emulator vs physical device), and the device can reach that host.
+- **Microphone unavailable** — verify OS permission for Expo Go or the development build, then retry the recording step.
+- **Audio preview/recording fails on web** — use a physical device, emulator, or development build for full audio behavior.
+- **Updated `.env.local` has no effect** — restart `npx expo start` with a clean cache: `npx expo start -c`.
 
-To learn more about developing your project with Expo, look at the following resources:
+## Notes and limitations
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- Attempt evaluation is asynchronous and server-side. The UI displays pending/processing/failed states without placeholder scores.
+- Reference audio and attempt recordings are served through backend-authorized endpoints; the app does not expose storage credentials or private paths.
+- Calibration is currently a prototype flag, not a persisted backend/device calibration result. Create Sentence, Calibration, and History functionality is still to be implemented per the outline above.
+- Development references live in `.agents/skills/mit-ui/SKILL.md` (UI/workflow requirements) and `.agents/skills/backend-context/SKILL.md` (evaluation pipeline and live-feedback plan).
