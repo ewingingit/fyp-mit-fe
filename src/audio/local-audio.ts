@@ -43,3 +43,26 @@ export async function materializeAudioBytes(
   await file.write(bytes);
   return file.uri;
 }
+
+/**
+ * Removes a previously materialized audio source so transient audio (such as a
+ * Test Phrase preview) does not outlive the state that produced it.
+ */
+export async function releaseMaterializedAudio(cacheKey: string): Promise<void> {
+  const key = safeCacheKey(cacheKey);
+
+  if (Platform.OS === 'web') {
+    const cached = webAudioUrls.get(key);
+    if (!cached) return;
+    URL.revokeObjectURL(cached);
+    webAudioUrls.delete(key);
+    return;
+  }
+
+  const { Directory, File, Paths } = await import('expo-file-system');
+  const directory = new Directory(Paths.cache, 'mit-audio');
+  if (!directory.exists) return;
+
+  const file = new File(directory, key);
+  if (file.exists) file.delete();
+}

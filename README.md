@@ -11,7 +11,7 @@ The app is a client for the MIT backend API. The backend owns phrase storage, re
 - **Welcome (`/`)** — first-launch welcome screen with a **Start** button. Returning users are redirected straight to Perform Therapy. First-launch state is persisted with AsyncStorage.
 - **Bottom tabs (post-welcome):**
   1. **Perform Therapy** (`/therapy`) — phrase library and entry point for six-step sessions.
-  2. **Create Sentence** (`/create`) — phrase composer and audition workflow *(placeholder)*.
+  2. **Create Sentence** (`/create`) — phrase composer, tempo selection, transient Test Phrase audition, and Save Phrase workflow.
   3. **Calibration** (`/calibration`) — voice calibration *(placeholder; prototype status)*.
   4. **History** (`/history`) — past attempts, accuracy results, and recordings *(placeholder)*.
 - **Stack routes:**
@@ -27,7 +27,8 @@ The app is a client for the MIT backend API. The backend owns phrase storage, re
 | Six-step therapy session | Implemented |
 | Attempt evaluation polling and attempt detail screen | Implemented |
 | Calibration screen and real calibration state | Placeholder — status is hardcoded complete in `src/features/calibration/calibration-status.ts` |
-| Create Sentence composer, BPM selection, Test Phrase audition, Save Phrase | Placeholder |
+| Create Sentence composer, BPM selection (25–70), Save Phrase with draft/error handling | Implemented |
+| Test Phrase audio audition (transient preview with synchronized metronome, Stop/Replay) | Implemented |
 | History list and recording playback | Placeholder (includes a temporary link to an attempt scaffold) |
 | Client-side live pitch/timing cues | Not yet implemented |
 
@@ -55,6 +56,8 @@ All API requests go through `src/api/client.ts`. Configure the backend base URL 
 Endpoints currently used:
 
 - `GET /api/v1/phrases`
+- `POST /api/v1/phrases` (Save Phrase only; synthesizes/uploads reference audio)
+- `POST /api/v1/phrases/preview` (Test Phrase only; transient WAV bytes, no persistence)
 - `GET /api/v1/phrases/{id}/reference-audio`
 - `POST /api/v1/sessions`
 - `GET /api/v1/sessions/{id}`
@@ -155,7 +158,7 @@ src/
     (tabs)/               Bottom-tab screens
       _layout.tsx
       therapy.tsx         Perform Therapy phrase library
-      create.tsx          Create Sentence (placeholder)
+      create.tsx          Create Sentence composer
       calibration.tsx     Calibration (placeholder)
       history.tsx         History (placeholder)
     session/[phraseId].tsx  Six-step therapy session
@@ -168,6 +171,7 @@ src/
     therapy/              Session UI, intro overlays, step activity, hooks
     attempts/             Accuracy breakdown, polling helpers
     calibration/          Prototype calibration status
+    create/               Sentence draft rules, composer components, save/audition hooks
   hooks/                  Theme, color scheme, reduced motion
   utils/                  Error formatting, score/time helpers
 .agents/skills/           UI direction and backend-context references
@@ -193,5 +197,8 @@ src/
 
 - Attempt evaluation is asynchronous and server-side. The UI displays pending/processing/failed states without placeholder scores.
 - Reference audio and attempt recordings are served through backend-authorized endpoints; the app does not expose storage credentials or private paths.
-- Calibration is currently a prototype flag, not a persisted backend/device calibration result. Create Sentence, Calibration, and History functionality is still to be implemented per the outline above.
+- Calibration is currently a prototype flag, not a persisted backend/device calibration result. Calibration and History functionality is still to be implemented per the outline above.
+- **Test Phrase preview:** audition calls `POST /api/v1/phrases/preview`, which synthesizes and streams WAV bytes without creating a phrase, Storage object, session, attempt, score, or History entry. Sentence/BPM edits invalidate the preview, stop playback, and release the transient local audio file; only Save Phrase persists the phrase.
+- **BPM ranges:** Create Sentence and Test Phrase follow the 25–70 BPM requirement (matching backend preview validation 25–70); backend `PhraseCreate.bpm` accepts 25–200.
+- Live syllable counting mirrors the backend spelling heuristic for immediate feedback; the backend re-validates with its syllabification service on save and remains authoritative.
 - Development references live in `.agents/skills/mit-ui/SKILL.md` (UI/workflow requirements) and `.agents/skills/backend-context/SKILL.md` (evaluation pipeline and live-feedback plan).

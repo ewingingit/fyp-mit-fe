@@ -25,6 +25,7 @@ export function Screen({
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
           <YStack style={{ flex: 1, gap: 16 }}>{children}</YStack>
         </ScrollView>
