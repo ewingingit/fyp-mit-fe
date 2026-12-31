@@ -9,7 +9,17 @@ export const CLINICAL_STEPS = [
 
 export type ClinicalStep = 1 | 2 | 3 | 4 | 5 | 6;
 
-export const FADED_TRIAL_VOLUMES = [1, 0.75, 0.5, 0.25] as const;
+export const FADED_TRIALS = [
+  { from: 1, to: 0.75 },
+  { from: 0.75, to: 0.35 },
+  { from: 0.35, to: 0 },
+] as const;
+
+export const FADED_TRIAL_COUNT = FADED_TRIALS.length;
+
+export const LISTEN_REPETITION_COUNT = 2;
+export const LISTEN_REPETITION_GAP_MS = 6000;
+export const FADED_TRIAL_INTERLUDE_MS = 3000;
 
 /**
  * The backend only accepts scored attempts for phases 3, 4, and 5.
@@ -28,4 +38,11 @@ export function stepTitle(step: ClinicalStep): string {
   return CLINICAL_STEPS[step - 1].title;
 }
 
-export type ActivityStage = 'idle' | 'listen' | 'pause' | 'respond' | 'trial';
+export type ActivityStage =
+  | 'idle'
+  | 'listen'
+  | 'pause'
+  | 'respond'
+  | 'trial'
+  | 'gap'
+  | 'interlude';

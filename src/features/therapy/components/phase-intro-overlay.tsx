@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Animated, Platform, Pressable, StyleSheet } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, Text } from 'react-native';
 
 import { IntroCard } from '@/features/therapy/components/intro-card';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
@@ -20,7 +20,7 @@ export function PhaseIntroOverlay({ phaseTitle, cards, onComplete }: PhaseIntroO
   const reducedMotion = useReducedMotion();
   const [index, setIndex] = useState(0);
   const [transitioning, setTransitioning] = useState(false);
-  const [cardOpacity] = useState(() => new Animated.Value(1));
+  const [contentOpacity] = useState(() => new Animated.Value(1));
   const [overlayOpacity] = useState(() => new Animated.Value(1));
   const lockRef = useRef(false);
 
@@ -32,6 +32,7 @@ export function PhaseIntroOverlay({ phaseTitle, cards, onComplete }: PhaseIntroO
   const promptLabel = isLastCard
     ? (card.actionLabel ?? 'Tap to begin')
     : (card.actionLabel ?? 'Tap to continue');
+  const pageLabel = cards.length > 1 ? `${safeIndex + 1} / ${cards.length}` : undefined;
 
   const handleTap = () => {
     if (lockRef.current || transitioning) return;
@@ -54,17 +55,17 @@ export function PhaseIntroOverlay({ phaseTitle, cards, onComplete }: PhaseIntroO
     }
 
     setTransitioning(true);
-    const outDuration = reducedMotion ? 0 : 130;
+    const outDuration = reducedMotion ? 0 : 120;
     const inDuration = reducedMotion ? 0 : 180;
 
-    Animated.timing(cardOpacity, {
+    Animated.timing(contentOpacity, {
       toValue: 0,
       duration: outDuration,
       useNativeDriver: Platform.OS !== 'web',
     }).start(() => {
       setIndex((current) => Math.min(current + 1, cards.length - 1));
-      cardOpacity.setValue(0);
-      Animated.timing(cardOpacity, {
+      contentOpacity.setValue(0);
+      Animated.timing(contentOpacity, {
         toValue: 1,
         duration: inDuration,
         useNativeDriver: Platform.OS !== 'web',
@@ -86,18 +87,16 @@ export function PhaseIntroOverlay({ phaseTitle, cards, onComplete }: PhaseIntroO
         onPress={handleTap}
         disabled={transitioning}
         accessibilityRole="button"
-        accessibilityLabel={`${phaseTitle}. Card ${safeIndex + 1} of ${cards.length}. ${card.title}. ${card.body}. ${promptLabel}`}
+        accessibilityLabel={`${phaseTitle}. ${pageLabel ? `Page ${safeIndex + 1} of ${cards.length}. ` : ''}${card.title}. ${card.body}. ${promptLabel}`}
         accessibilityState={{ disabled: transitioning }}
       >
-        <Animated.View style={{ opacity: cardOpacity, width: '100%', alignItems: 'center' }}>
-          <IntroCard
-            phaseTitle={phaseTitle}
-            title={card.title}
-            body={card.body}
-            positionLabel={`${safeIndex + 1} of ${cards.length}`}
-            promptLabel={promptLabel}
-          />
-        </Animated.View>
+        <IntroCard
+          title={card.title}
+          body={card.body}
+          pageLabel={pageLabel}
+          contentOpacity={contentOpacity}
+        />
+        <Text style={styles.prompt}>{promptLabel}</Text>
       </Pressable>
     </Animated.View>
   );
@@ -122,5 +121,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 24,
+    gap: 16,
+  },
+  prompt: {
+    color: '#FFFDF8',
+    fontSize: 14,
+    fontWeight: '700',
+    opacity: 0.82,
+    textAlign: 'center',
   },
 });

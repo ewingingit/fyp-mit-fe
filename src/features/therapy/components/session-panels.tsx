@@ -1,4 +1,5 @@
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import type { Phrase, TherapySession } from '@/api/types';
 import { AppButton } from '@/components/ui/app-button';
@@ -11,11 +12,9 @@ export function EvaluatingPanel({ message }: { message: string }) {
 
   return (
     <View style={styles.centerFill} accessibilityLiveRegion="polite">
-      <View
-        style={[
-          styles.panel,
-          { backgroundColor: theme.surface, borderColor: theme.border },
-        ]}
+      <LinearGradient
+        colors={[theme.surface, theme.primarySoft]}
+        style={[styles.panel, { borderColor: theme.border }]}
       >
         <ActivityIndicator size="large" color={theme.primary} />
         <Text
@@ -29,7 +28,7 @@ export function EvaluatingPanel({ message }: { message: string }) {
         >
           {message}
         </Text>
-      </View>
+      </LinearGradient>
     </View>
   );
 }
@@ -49,11 +48,9 @@ export function RetryPanel({
 
   return (
     <View style={styles.centerFill}>
-      <View
-        style={[
-          styles.panel,
-          { backgroundColor: theme.coralSoft, borderColor: theme.coral },
-        ]}
+      <LinearGradient
+        colors={[theme.coralSoft, theme.surface]}
+        style={[styles.panel, { borderColor: theme.coral }]}
         accessibilityLiveRegion="assertive"
       >
         <AppIcon
@@ -95,7 +92,7 @@ export function RetryPanel({
             Skipping moves on without changing this attempt&apos;s accuracy scores.
           </Text>
         ) : null}
-      </View>
+      </LinearGradient>
     </View>
   );
 }
@@ -122,11 +119,9 @@ export function SessionSummary({
       contentContainerStyle={{ gap: 16, paddingBottom: 24 }}
       showsVerticalScrollIndicator={false}
     >
-      <View
-        style={[
-          styles.summaryCard,
-          { backgroundColor: theme.surface, borderColor: theme.border },
-        ]}
+      <LinearGradient
+        colors={[theme.surface, theme.primarySoft]}
+        style={[styles.summaryCard, { borderColor: theme.border }]}
       >
         <Text
           style={{
@@ -177,14 +172,12 @@ export function SessionSummary({
         <Text style={{ color: theme.textSecondary, fontSize: 13, lineHeight: 18 }}>
           Component scores are returned by the scoring service from your recorded attempts.
         </Text>
-      </View>
+      </LinearGradient>
 
       {session.next_steps_comment ? (
-        <View
-          style={[
-            styles.summaryCard,
-            { backgroundColor: theme.primarySoft, borderColor: theme.primary },
-          ]}
+        <LinearGradient
+          colors={[theme.primarySoft, theme.surface]}
+          style={[styles.summaryCard, { borderColor: theme.primary }]}
         >
           <Text
             style={{
@@ -200,7 +193,7 @@ export function SessionSummary({
           <Text style={{ color: theme.text, fontSize: 15, lineHeight: 22 }}>
             {session.next_steps_comment}
           </Text>
-        </View>
+        </LinearGradient>
       ) : null}
 
       <AppButton
@@ -226,13 +219,13 @@ const styles = StyleSheet.create({
     gap: 14,
     paddingHorizontal: 20,
     paddingVertical: 22,
-    borderRadius: 22,
+    borderRadius: 0,
     borderWidth: 1,
   },
   summaryCard: {
     gap: 12,
     padding: 20,
-    borderRadius: 22,
+    borderRadius: 0,
     borderWidth: 1,
   },
   scoreRow: {

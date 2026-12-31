@@ -1,6 +1,6 @@
 import { RecordingPresets, useAudioRecorder } from 'expo-audio';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -41,10 +41,14 @@ import {
 } from '@/features/therapy/components/session-panels';
 import { StepCompleteOverlay } from '@/features/therapy/components/step-complete-overlay';
 import { TherapyActivityView } from '@/features/therapy/components/therapy-activity-view';
+import { useBeatClock } from '@/features/therapy/hooks/use-beat-clock';
 import { useSessionAudio } from '@/features/therapy/hooks/use-session-audio';
 import {
   CLINICAL_STEPS,
-  FADED_TRIAL_VOLUMES,
+  FADED_TRIAL_COUNT,
+  FADED_TRIAL_INTERLUDE_MS,
+  LISTEN_REPETITION_COUNT,
+  LISTEN_REPETITION_GAP_MS,
   backendPhaseForStep,
   stepTitle,
   type ActivityStage,
@@ -75,6 +79,7 @@ type RetryContext =
 const DELAYED_RECALL_PAUSE_MS = 4000;
 const MIN_RECORDING_MS = 250;
 const MAX_RESPONSE_RECORDING_MS = 20_000;
+const STEP1_BEAT_COUNT = 8;
 
 function sleep(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -169,7 +174,7 @@ function buildIntroCards(step: ClinicalStep, phrase: Phrase): IntroCardContent[]
     return [
       {
         title: 'Listen to the beat',
-        body: `The metronome will play at ${phrase.bpm} BPM for a few seconds. Just listen along for now`,
+        body: `The metronome will play 8 beats at ${phrase.bpm} BPM. Just listen along for now.`,
       },
     ];
   }
@@ -191,7 +196,7 @@ function buildIntroCards(step: ClinicalStep, phrase: Phrase): IntroCardContent[]
     return [
       {
         title: 'Hear the phrase',
-        body: 'The intoned phrase plays with the metronome. Tap the orb on each beat as you listen. No singing yet.',
+        body: `The intoned phrase plays twice with a steady ${phrase.bpm} BPM metronome and a ${Math.round(LISTEN_REPETITION_GAP_MS / 1000)}-second pause in between. Tap each beat as you listen — no singing yet.`,
       },
     ];
   }
@@ -200,15 +205,15 @@ function buildIntroCards(step: ClinicalStep, phrase: Phrase): IntroCardContent[]
     return [
       {
         title: 'Sing with the model',
-        body: 'You will sing the phrase along with the model voice across four trials.',
+        body: 'Tap the orb and sing the phrase along with the model voice across three repetitions.',
       },
       {
         title: 'Follow the fading cue',
-        body: 'The model fades across trials: 100%, 75%, 50%, then 25% volume.',
+        body: 'The model fades gradually: 100% to 75%, then 75% to 35%, then 35% to silence.',
       },
       {
         title: 'Your voice is recorded',
-        body: 'Sing naturally with each trial. Every trial is recorded for accuracy scoring.',
+        body: 'Sing naturally and tap each beat. Every repetition is recorded for accuracy scoring.',
       },
     ];
   }
@@ -263,7 +268,6 @@ export default function TherapySessionScreen() {
   const [step, setStep] = useState<ClinicalStep>(1);
   const [stepState, setStepState] = useState<StepState>('intro');
   const [trialIndex, setTrialIndex] = useState(0);
-  const [beatIndex, setBeatIndex] = useState(-1);
   const [stage, setStageState] = useState<ActivityStage>('idle');
   const [statusText, setStatusText] = useState<string | null>(null);
   const [stepError, setStepError] = useState<string | null>(null);
@@ -276,7 +280,6 @@ export default function TherapySessionScreen() {
   const sessionIdRef = useRef<string | null>(null);
   const attemptCounterRef = useRef<Record<3 | 4 | 5, number>>({ 3: 0, 4: 0, 5: 0 });
   const runTokenRef = useRef(0);
-  const beatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const step6TimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stageRef = useRef<ActivityStage>('idle');
   const responseStartRef = useRef<number | null>(null);
@@ -286,14 +289,33 @@ export default function TherapySessionScreen() {
   const step6FinishingRef = useRef(false);
   const step6StartingRef = useRef(false);
 
-  const { ensureReady, stopAll, playMetronome, playReference } =
-    useSessionAudio(phrase);
+  const {
+    ensureReady,
+    stopAll,
+    playMetronome,
+    playReference,
+    playSyncedReference,
+    playFadedReference,
+    waitForReferenceEnd,
+    getClockSnapshot,
+  } = useSessionAudio(phrase);
 
   const beatMs = phrase ? 60000 / phrase.bpm : 1000;
   const syllableCount =
     phrase?.syllable_onsets_ms?.length || phrase?.syllables?.length || 1;
   const referenceDurationMs = syllableCount * beatMs;
   const activePhraseId = phrase?.id ?? null;
+
+  const beatClockActive =
+    stepState === 'active' && (step === 1 || step === 2 || step === 3 || step === 4);
+  const beatIndex = useBeatClock(getClockSnapshot, beatMs, beatClockActive);
+
+  const getBeatProgress = useCallback(() => {
+    const snapshot = getClockSnapshot();
+    if (!snapshot) return null;
+    const beats = snapshot.timeMs / beatMs;
+    return beats - Math.floor(beats);
+  }, [beatMs, getClockSnapshot]);
 
   useEffect(() => {
     if (!phraseId) return;
@@ -352,10 +374,6 @@ export default function TherapySessionScreen() {
   useEffect(() => {
     return () => {
       runTokenRef.current += 1;
-      if (beatTimerRef.current) {
-        clearInterval(beatTimerRef.current);
-        beatTimerRef.current = null;
-      }
       if (step6TimerRef.current) {
         clearTimeout(step6TimerRef.current);
         step6TimerRef.current = null;
@@ -378,13 +396,6 @@ export default function TherapySessionScreen() {
     };
   }, [stopAll, recorder]);
 
-  function clearBeatClock() {
-    if (beatTimerRef.current) {
-      clearInterval(beatTimerRef.current);
-      beatTimerRef.current = null;
-    }
-  }
-
   function clearStep6Timer() {
     if (step6TimerRef.current) {
       clearTimeout(step6TimerRef.current);
@@ -395,7 +406,6 @@ export default function TherapySessionScreen() {
   function beginRun() {
     runTokenRef.current += 1;
     const token = runTokenRef.current;
-    clearBeatClock();
     clearStep6Timer();
     return token;
   }
@@ -407,20 +417,6 @@ export default function TherapySessionScreen() {
   function updateStage(next: ActivityStage) {
     stageRef.current = next;
     setStageState(next);
-  }
-
-  function startBeatClock(token: number, bpm: number) {
-    clearBeatClock();
-    const intervalBeatMs = 60000 / bpm;
-    const startedAt = nowMs();
-    setBeatIndex(0);
-    beatTimerRef.current = setInterval(() => {
-      if (runTokenRef.current !== token) {
-        clearBeatClock();
-        return;
-      }
-      setBeatIndex(Math.floor((nowMs() - startedAt) / intervalBeatMs));
-    }, 60);
   }
 
   async function cancelActiveRecording() {
@@ -439,11 +435,9 @@ export default function TherapySessionScreen() {
     attemptId: string | null
   ) {
     if (!isCurrentRun(token)) return;
-    clearBeatClock();
     clearStep6Timer();
     stopAll();
     responseStartRef.current = null;
-    setBeatIndex(-1);
     setStatusText(null);
     setStepState('retry');
     setStepError(message);
@@ -454,11 +448,9 @@ export default function TherapySessionScreen() {
 
   function completeStep(token: number, completedStep: ClinicalStep) {
     if (!isCurrentRun(token)) return;
-    clearBeatClock();
     clearStep6Timer();
     stopAll();
     responseStartRef.current = null;
-    setBeatIndex(-1);
     setStatusText(null);
     setStepError(null);
     setRetryContext(null);
@@ -467,6 +459,33 @@ export default function TherapySessionScreen() {
     updateStage('idle');
     setStep(completedStep);
     setStepState('complete');
+  }
+
+  async function waitForMetronomeBeats(token: number, beatCount: number) {
+    const beatDurationMs = 60000 / (phrase?.bpm ?? 55);
+    let epoch = Number.NaN;
+    let wraps = 0;
+    let previousMs = 0;
+    const deadline = nowMs() + beatDurationMs * beatCount + 3000;
+
+    while (isCurrentRun(token) && nowMs() < deadline) {
+      const snapshot = getClockSnapshot();
+      if (snapshot?.loops) {
+        if (snapshot.epoch !== epoch) {
+          epoch = snapshot.epoch;
+          wraps = 0;
+          previousMs = snapshot.timeMs;
+        }
+        if (snapshot.timeMs < previousMs - beatDurationMs * 0.5) wraps += 1;
+        previousMs = snapshot.timeMs;
+        if (wraps >= beatCount - 1) {
+          // The final beat just started; let its click finish before stopping the loop.
+          await sleep(Math.min(180, beatDurationMs * 0.4));
+          return;
+        }
+      }
+      await sleep(32);
+    }
   }
 
   async function runStep1() {
@@ -486,11 +505,9 @@ export default function TherapySessionScreen() {
       await setPlaybackAudioMode();
       stopAll();
 
-      const duration = clamp(beatMs * 6, 5000, 8000);
       await playMetronome(1);
       if (!isCurrentRun(token)) return;
-      startBeatClock(token, phrase.bpm);
-      await sleep(duration);
+      await waitForMetronomeBeats(token, STEP1_BEAT_COUNT);
       if (!isCurrentRun(token)) return;
       completeStep(token, 1);
     } catch (error) {
@@ -523,7 +540,6 @@ export default function TherapySessionScreen() {
       const duration = clamp(beatMs * 8, 6000, 10000);
       await playMetronome(1);
       if (!isCurrentRun(token)) return;
-      startBeatClock(token, phrase.bpm);
       await sleep(duration);
       if (!isCurrentRun(token)) return;
       completeStep(token, 2);
@@ -540,11 +556,13 @@ export default function TherapySessionScreen() {
   async function runStep3() {
     const token = beginRun();
     if (!phrase) return;
+    setTrialIndex(0);
     setStepState('active');
     setStepError(null);
     setStatusText(null);
     setFailureAttemptId(null);
     setRetryContext(null);
+    updateStage('listen');
 
     try {
       stopAll();
@@ -554,10 +572,27 @@ export default function TherapySessionScreen() {
       await setPlaybackAudioMode();
       stopAll();
 
-      await Promise.all([playMetronome(1), playReference(1)]);
-      if (!isCurrentRun(token)) return;
-      startBeatClock(token, phrase.bpm);
-      await sleep(referenceDurationMs + 350);
+      for (let repetition = 0; repetition < LISTEN_REPETITION_COUNT; repetition += 1) {
+        if (repetition > 0) {
+          stopAll();
+          setTrialIndex(repetition);
+          updateStage('gap');
+          await sleep(LISTEN_REPETITION_GAP_MS);
+          if (!isCurrentRun(token)) return;
+          updateStage('listen');
+        }
+
+        await playSyncedReference();
+        if (!isCurrentRun(token)) return;
+        await waitForReferenceEnd(
+          () => !isCurrentRun(token),
+          referenceDurationMs + 4000
+        );
+        if (!isCurrentRun(token)) return;
+        stopAll();
+      }
+
+      await sleep(350);
       if (!isCurrentRun(token)) return;
       completeStep(token, 3);
     } catch (error) {
@@ -608,19 +643,37 @@ export default function TherapySessionScreen() {
       }
 
       const startedAt = nowMs();
-      await playReference(FADED_TRIAL_VOLUMES[trial]);
+      tapTimestampsRef.current = [];
+      lastTapRef.current = 0;
+      responseStartRef.current = startedAt;
+      await playFadedReference(trial);
       if (!isCurrentRun(token)) {
+        responseStartRef.current = null;
         await cancelActiveRecording();
         return;
       }
 
-      await sleep(referenceDurationMs + 700);
+      await waitForReferenceEnd(
+        () => !isCurrentRun(token),
+        referenceDurationMs + 4000
+      );
       if (!isCurrentRun(token)) {
+        responseStartRef.current = null;
+        await cancelActiveRecording();
+        return;
+      }
+
+      stopAll();
+      await sleep(700);
+      if (!isCurrentRun(token)) {
+        responseStartRef.current = null;
         await cancelActiveRecording();
         return;
       }
 
       const elapsed = Math.max(MIN_RECORDING_MS, Math.round(nowMs() - startedAt));
+      const taps = tapTimestampsRef.current.slice();
+      responseStartRef.current = null;
       const uri = await stopRecorder(recorder);
       if (!isCurrentRun(token)) return;
       if (!uri) {
@@ -631,15 +684,16 @@ export default function TherapySessionScreen() {
         step: 4,
         trialIndex: trial,
         uri,
-        tapTimestampsMs: [],
+        tapTimestampsMs: taps,
         activeStartMs: 0,
         activeEndMs: elapsed,
       });
     } catch (error) {
+      responseStartRef.current = null;
       await cancelActiveRecording();
       failWith(
         token,
-        getUserFacingError(error, 'Could not record this trial.'),
+        getUserFacingError(error, 'Could not record this repetition.'),
         { kind: 'step4-trial', trialIndex: trial },
         null
       );
@@ -883,7 +937,7 @@ export default function TherapySessionScreen() {
     setFailureAttemptId(null);
     setStatusText(
       params.step === 4
-        ? `Uploading trial ${params.trialIndex + 1} of ${FADED_TRIAL_VOLUMES.length}…`
+        ? `Uploading repetition ${params.trialIndex + 1} of ${FADED_TRIAL_COUNT}…`
         : 'Uploading recording…'
     );
 
@@ -940,11 +994,11 @@ export default function TherapySessionScreen() {
     setStepError(null);
     const scoringLabel =
       attemptStep === 4
-        ? `Scoring trial ${trial + 1} of ${FADED_TRIAL_VOLUMES.length}…`
+        ? `Scoring repetition ${trial + 1} of ${FADED_TRIAL_COUNT}…`
         : 'Scoring recording…';
     const waitingLabel =
       attemptStep === 4
-        ? `Waiting to score trial ${trial + 1} of ${FADED_TRIAL_VOLUMES.length}…`
+        ? `Waiting to score repetition ${trial + 1} of ${FADED_TRIAL_COUNT}…`
         : 'Waiting to score recording…';
     setStatusText(scoringLabel);
 
@@ -1043,11 +1097,15 @@ export default function TherapySessionScreen() {
     }
 
     if (attemptStep === 4) {
-      if (trial < FADED_TRIAL_VOLUMES.length - 1) {
+      if (trial < FADED_TRIAL_COUNT - 1) {
         const nextTrial = trial + 1;
         setTrialIndex(nextTrial);
-        setStatusText(`Starting trial ${nextTrial + 1} of ${FADED_TRIAL_VOLUMES.length}…`);
-        await sleep(500);
+        setStatusText(null);
+        setStepError(null);
+        setFailureAttemptId(null);
+        updateStage('interlude');
+        setStepState('active');
+        await sleep(FADED_TRIAL_INTERLUDE_MS);
         if (!isCurrentRun(token)) return;
         void runStep4Trial(nextTrial);
         return;
@@ -1058,7 +1116,7 @@ export default function TherapySessionScreen() {
       } else {
         failWith(
           token,
-          'No trial passed yet. You can repeat the four trials or skip this step.',
+          'No repetition passed yet. You can repeat the three repetitions or skip this step.',
           { kind: 'step4-restart' },
           attemptId
         );
@@ -1168,7 +1226,6 @@ export default function TherapySessionScreen() {
       setStep((step + 1) as ClinicalStep);
       setTrialIndex(0);
       updateStage('idle');
-      setBeatIndex(-1);
       setStatusText(null);
       setStepError(null);
       setRetryContext(null);
@@ -1176,7 +1233,6 @@ export default function TherapySessionScreen() {
       setStepState('intro');
     } else {
       setStepState('final');
-      setBeatIndex(-1);
       setStatusText(null);
     }
   }
@@ -1197,9 +1253,13 @@ export default function TherapySessionScreen() {
       if (step === 1 || step === 2) {
         await playMetronome(1);
         await sleep(clamp(beatMs * 4, 2500, 4000));
-      } else if (step === 3) {
-        await Promise.all([playMetronome(1), playReference(1)]);
-        await sleep(referenceDurationMs + 350);
+      } else if (step === 3 || step === 4) {
+        await playSyncedReference();
+        if (!isCurrentRun(token)) return;
+        await waitForReferenceEnd(
+          () => !isCurrentRun(token),
+          referenceDurationMs + 4000
+        );
       } else {
         await playReference(1);
         await sleep(referenceDurationMs + 300);
@@ -1220,15 +1280,15 @@ export default function TherapySessionScreen() {
 
   function handleActiveTap() {
     if (stepState !== 'active') return;
-    if (step === 5) {
-      if (stageRef.current !== 'respond' || responseStartRef.current === null) return;
-      const relative = Math.max(
-        lastTapRef.current,
-        Math.round(nowMs() - responseStartRef.current)
-      );
-      lastTapRef.current = relative;
-      tapTimestampsRef.current.push(relative);
-    }
+    if (step !== 4 && step !== 5) return;
+    const expectedStage = step === 4 ? 'trial' : 'respond';
+    if (stageRef.current !== expectedStage || responseStartRef.current === null) return;
+    const relative = Math.max(
+      lastTapRef.current,
+      Math.round(nowMs() - responseStartRef.current)
+    );
+    lastTapRef.current = relative;
+    tapTimestampsRef.current.push(relative);
   }
 
   if (isCalibrationLoading) {
@@ -1452,6 +1512,7 @@ export default function TherapySessionScreen() {
                 trialIndex={trialIndex}
                 error={null}
                 onTap={handleActiveTap}
+                getBeatProgress={getBeatProgress}
                 onRetry={handleRetry}
                 onStartResponse={() => {
                   void startStep6Recording();

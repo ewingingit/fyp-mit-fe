@@ -1,10 +1,18 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { Phrase } from '@/api/types';
 import { AppButton } from '@/components/ui/app-button';
 import { AppIcon } from '@/components/ui/icon';
 import { MagicRingTapTarget } from '@/features/therapy/components/magic-ring-tap-target';
-import { FADED_TRIAL_VOLUMES, type ActivityStage, type ClinicalStep } from '@/features/therapy/types';
+import {
+  FADED_TRIAL_COUNT,
+  FADED_TRIALS,
+  LISTEN_REPETITION_COUNT,
+  LISTEN_REPETITION_GAP_MS,
+  type ActivityStage,
+  type ClinicalStep,
+} from '@/features/therapy/types';
 import { useTheme } from '@/hooks/use-theme';
 
 type TherapyActivityViewProps = {
@@ -18,6 +26,7 @@ type TherapyActivityViewProps = {
   onRetry: () => void;
   onStartResponse?: () => void;
   onFinishResponse?: () => void;
+  getBeatProgress?: () => number | null;
 };
 
 function BeatDots({ beatIndex }: { beatIndex: number }) {
@@ -54,11 +63,9 @@ function ErrorBlock({ message, onRetry }: { message: string; onRetry: () => void
   const theme = useTheme();
 
   return (
-    <View
-      style={[
-        styles.errorCard,
-        { backgroundColor: theme.coralSoft, borderColor: theme.coral },
-      ]}
+    <LinearGradient
+      colors={[theme.coralSoft, theme.surface]}
+      style={[styles.errorCard, { borderColor: theme.coral }]}
       accessibilityLiveRegion="assertive"
     >
       <AppIcon
@@ -70,7 +77,7 @@ function ErrorBlock({ message, onRetry }: { message: string; onRetry: () => void
         {message}
       </Text>
       <AppButton label="Try again" variant="secondary" onPress={onRetry} />
-    </View>
+    </LinearGradient>
   );
 }
 
@@ -108,6 +115,7 @@ export function TherapyActivityView({
   onRetry,
   onStartResponse,
   onFinishResponse,
+  getBeatProgress,
 }: TherapyActivityViewProps) {
   const theme = useTheme();
 
@@ -118,11 +126,9 @@ export function TherapyActivityView({
   if (step === 1) {
     return (
       <View style={styles.centerBlock}>
-        <View
-          style={[
-            styles.listenPanel,
-            { backgroundColor: theme.surface, borderColor: theme.border },
-          ]}
+        <LinearGradient
+          colors={[theme.surface, theme.primarySoft]}
+          style={[styles.listenPanel, { borderColor: theme.border }]}
           accessible
           accessibilityRole="text"
           accessibilityLabel={`Listening to the metronome at ${phrase.bpm} beats per minute`}
@@ -135,7 +141,7 @@ export function TherapyActivityView({
           <Text style={{ color: theme.text, fontSize: 18, fontWeight: '800' }}>
             Listen at {phrase.bpm} BPM
           </Text>
-        </View>
+        </LinearGradient>
         <BeatDots beatIndex={beatIndex} />
       </View>
     );
@@ -147,6 +153,7 @@ export function TherapyActivityView({
         <BeatDots beatIndex={beatIndex} />
         <MagicRingTapTarget
           onTap={onTap}
+          getBeatProgress={getBeatProgress}
           label={`Tap pad for Tap Sync Check at ${phrase.bpm} beats per minute`}
           hint="Tap the pad on each beat."
         />
@@ -158,52 +165,120 @@ export function TherapyActivityView({
   }
 
   if (step === 3) {
+    if (stage === 'gap') {
+      const completed = Math.min(Math.max(trialIndex, 1), LISTEN_REPETITION_COUNT - 1);
+      return (
+        <View style={styles.centerBlock}>
+          <LinearGradient
+            colors={[theme.surface, theme.primarySoft]}
+            style={[styles.detailPanel, { borderColor: theme.border }]}
+            accessibilityLiveRegion="polite"
+          >
+            <Text style={{ color: theme.textSecondary, fontSize: 13, fontWeight: '800' }}>
+              Repetition {completed} of {LISTEN_REPETITION_COUNT} complete
+            </Text>
+            <Text
+              style={{
+                color: theme.text,
+                fontSize: 20,
+                lineHeight: 26,
+                fontWeight: '800',
+                textAlign: 'center',
+              }}
+            >
+              Listening again in {Math.round(LISTEN_REPETITION_GAP_MS / 1000)} seconds
+            </Text>
+          </LinearGradient>
+        </View>
+      );
+    }
+
+    const repetition = Math.min(trialIndex + 1, LISTEN_REPETITION_COUNT);
     return (
       <View style={styles.centerBlock}>
         <BeatDots beatIndex={beatIndex} />
         <MagicRingTapTarget
           onTap={onTap}
-          label={`Tap pad while listening to the phrase at ${phrase.bpm} beats per minute`}
+          getBeatProgress={getBeatProgress}
+          label={`Tap pad while listening to repetition ${repetition} of ${LISTEN_REPETITION_COUNT} at ${phrase.bpm} beats per minute`}
           hint="Tap in time with the intoned phrase."
         />
         <Text style={[styles.activityHint, { color: theme.textSecondary }]}>
-          Tap in time with the phrase
+          Repetition {repetition} of {LISTEN_REPETITION_COUNT} · Tap in time with the phrase
         </Text>
       </View>
     );
   }
 
   if (step === 4) {
-    const volumePercent = Math.round(FADED_TRIAL_VOLUMES[trialIndex] * 100);
+    if (stage === 'interlude') {
+      const completed = Math.min(Math.max(trialIndex, 1), FADED_TRIAL_COUNT - 1);
+      const next = Math.min(trialIndex + 1, FADED_TRIAL_COUNT);
+      const nextSchedule = FADED_TRIALS[next - 1] ?? FADED_TRIALS[FADED_TRIAL_COUNT - 1];
+      const nextFrom = Math.round(nextSchedule.from * 100);
+      const nextTo = Math.round(nextSchedule.to * 100);
+      return (
+        <View style={styles.centerBlock}>
+          <LinearGradient
+            colors={[theme.surface, theme.primarySoft]}
+            style={[styles.detailPanel, { borderColor: theme.border }]}
+            accessibilityLiveRegion="polite"
+          >
+            <Text style={{ color: theme.textSecondary, fontSize: 13, fontWeight: '800' }}>
+              Repetition {completed} of {FADED_TRIAL_COUNT} complete
+            </Text>
+            <Text
+              style={{
+                color: theme.text,
+                fontSize: 20,
+                lineHeight: 26,
+                fontWeight: '800',
+                textAlign: 'center',
+              }}
+            >
+              Up next: Repetition {next} of {FADED_TRIAL_COUNT}
+            </Text>
+            <Text
+              style={{
+                color: theme.textSecondary,
+                fontSize: 15,
+                lineHeight: 21,
+                textAlign: 'center',
+              }}
+            >
+              Model fades {nextFrom}% → {nextTo}%. Get ready to tap and sing.
+            </Text>
+          </LinearGradient>
+        </View>
+      );
+    }
+
+    const repetition = Math.min(Math.max(trialIndex + 1, 1), FADED_TRIAL_COUNT);
+    const schedule = FADED_TRIALS[repetition - 1] ?? FADED_TRIALS[FADED_TRIAL_COUNT - 1];
+    const fromPercent = Math.round(schedule.from * 100);
+    const toPercent = Math.round(schedule.to * 100);
     return (
       <View style={styles.centerBlock}>
-        <View
-          style={[
-            styles.detailPanel,
-            { backgroundColor: theme.surface, borderColor: theme.border },
-          ]}
+        <BeatDots beatIndex={beatIndex} />
+        <LinearGradient
+          colors={[theme.surface, theme.primarySoft]}
+          style={[styles.repetitionPanel, { borderColor: theme.border }]}
         >
           <Text style={{ color: theme.textSecondary, fontSize: 13, fontWeight: '800' }}>
-            Trial {trialIndex + 1} of {FADED_TRIAL_VOLUMES.length}
+            Repetition {repetition} of {FADED_TRIAL_COUNT}
           </Text>
-          <Text style={{ color: theme.text, fontSize: 22, fontWeight: '800' }}>
-            Model volume {volumePercent}%
+          <Text style={{ color: theme.text, fontSize: 18, fontWeight: '800' }}>
+            Model fades {fromPercent}% → {toPercent}%
           </Text>
-          <View
-            style={[styles.volumeTrack, { backgroundColor: theme.backgroundElement }]}
-            accessibilityRole="progressbar"
-            accessibilityLabel="Model volume"
-            accessibilityValue={{ min: 0, max: 100, now: volumePercent }}
-          >
-            <View
-              style={[
-                styles.volumeFill,
-                { width: `${volumePercent}%`, backgroundColor: theme.primary },
-              ]}
-            />
-          </View>
-        </View>
-        <RecordingBadge label="Recording · match the model" />
+        </LinearGradient>
+        <MagicRingTapTarget
+          onTap={onTap}
+          getBeatProgress={getBeatProgress}
+          size={196}
+          label={`Tap pad for repetition ${repetition} of ${FADED_TRIAL_COUNT} while singing with model fading ${fromPercent}% to ${toPercent}%`}
+          hint="Sing the phrase and tap each beat."
+        />
+        <RecordingBadge label="Recording · sing and tap each beat" />
       </View>
     );
   }
@@ -212,11 +287,9 @@ export function TherapyActivityView({
     if (stage === 'listen') {
       return (
         <View style={styles.centerBlock}>
-          <View
-            style={[
-              styles.listenPanel,
-              { backgroundColor: theme.surface, borderColor: theme.border },
-            ]}
+          <LinearGradient
+            colors={[theme.surface, theme.primarySoft]}
+            style={[styles.listenPanel, { borderColor: theme.border }]}
             accessibilityLiveRegion="polite"
           >
             <AppIcon
@@ -227,7 +300,7 @@ export function TherapyActivityView({
             <Text style={{ color: theme.text, fontSize: 18, fontWeight: '800' }}>
               Listen to the model
             </Text>
-          </View>
+          </LinearGradient>
         </View>
       );
     }
@@ -235,18 +308,16 @@ export function TherapyActivityView({
     if (stage === 'pause') {
       return (
         <View style={styles.centerBlock}>
-          <View
-            style={[
-              styles.listenPanel,
-              { backgroundColor: theme.surface, borderColor: theme.border },
-            ]}
+          <LinearGradient
+            colors={[theme.surface, theme.primarySoft]}
+            style={[styles.listenPanel, { borderColor: theme.border }]}
             accessibilityLiveRegion="polite"
           >
             <Text style={{ color: theme.text, fontSize: 22, fontWeight: '800' }}>
               Get ready…
             </Text>
             <Text style={{ color: theme.textSecondary, fontSize: 15 }}>Silent pause</Text>
-          </View>
+          </LinearGradient>
         </View>
       );
     }
@@ -271,11 +342,9 @@ export function TherapyActivityView({
 
   return (
     <View style={styles.centerBlock}>
-      <View
-        style={[
-          styles.detailPanel,
-          { backgroundColor: theme.surface, borderColor: theme.border },
-        ]}
+      <LinearGradient
+        colors={[theme.surface, theme.primarySoft]}
+        style={[styles.detailPanel, { borderColor: theme.border }]}
         accessibilityLiveRegion="polite"
       >
         <Text
@@ -312,7 +381,7 @@ export function TherapyActivityView({
             ? 'Say or chant the phrase in your own words when ready, then finish.'
             : `Say or chant: “${phrase.text}”`}
         </Text>
-      </View>
+      </LinearGradient>
       {isResponding ? (
         <>
           <RecordingBadge label="Recording · speak or chant the phrase" />
@@ -333,7 +402,7 @@ const styles = StyleSheet.create({
   centerBlock: {
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 20,
+    gap: 16,
     width: '100%',
     flex: 1,
   },
@@ -355,7 +424,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 24,
     paddingVertical: 22,
-    borderRadius: 22,
+    borderRadius: 0,
     borderWidth: 1,
   },
   detailPanel: {
@@ -365,19 +434,18 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 22,
     paddingVertical: 20,
-    borderRadius: 22,
+    borderRadius: 0,
     borderWidth: 1,
   },
-  volumeTrack: {
+  repetitionPanel: {
     width: '100%',
-    height: 10,
-    borderRadius: 999,
-    overflow: 'hidden',
-    marginTop: 4,
-  },
-  volumeFill: {
-    height: '100%',
-    borderRadius: 999,
+    maxWidth: 340,
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 0,
+    borderWidth: 1,
   },
   recordingBadge: {
     flexDirection: 'row',
@@ -397,7 +465,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     padding: 20,
-    borderRadius: 22,
+    borderRadius: 0,
     borderWidth: 1,
     maxWidth: 340,
   },

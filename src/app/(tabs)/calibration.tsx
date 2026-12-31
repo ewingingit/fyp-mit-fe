@@ -45,7 +45,7 @@ export default function CalibrationScreen() {
           accessibilityRole="header"
           style={[styles.instruction, { color: theme.text }]}
         >
-          Say "Ahh" for 5 seconds at a comfortable pitch.
+          Say “Ahh” for 5 seconds at a comfortable pitch.
         </Text>
 
         <CalibrationCaptureCard

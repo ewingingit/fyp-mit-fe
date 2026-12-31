@@ -39,6 +39,7 @@ export interface MagicRingsProps {
   hoverIntensity?: number;
   parallax?: number;
   clickBurst?: boolean;
+  pulseKey?: number;
   intro?: boolean;
   theme?: 'dark' | 'light';
   maxDevicePixelRatio?: number;
@@ -213,6 +214,7 @@ export function MagicRings({
   hoverIntensity = 1,
   parallax = 0.05,
   clickBurst = true,
+  pulseKey = 0,
   intro = true,
   theme = 'dark',
   style,
@@ -320,6 +322,21 @@ export function MagicRings({
   });
 
   const wakeRef = useRef<(() => void) | null>(null);
+  const pulseKeyRef = useRef(pulseKey);
+
+  useEffect(() => {
+    if (pulseKeyRef.current === pulseKey) return;
+    pulseKeyRef.current = pulseKey;
+    const s = settingsRef.current;
+    const state = animRef.current;
+    if (!s.clickBurst || reducedRef.current) return;
+    state.bursts.push({
+      start: state.clock,
+      radius: Math.max(0.04, s.baseRadius * 0.45),
+    });
+    if (state.bursts.length > MAX_BURSTS) state.bursts.shift();
+    wakeRef.current?.();
+  }, [pulseKey]);
 
   useEffect(() => {
     let mounted = true;
