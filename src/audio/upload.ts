@@ -42,11 +42,10 @@ async function appendRecording(formData: FormData, upload: RecordingUpload) {
     return;
   }
 
-  formData.append('recording', {
-    uri: upload.uri,
-    name: upload.filename,
-    type: upload.contentType,
-  } as unknown as Blob);
+  // Expo's global fetch rejects React Native's legacy { uri, name, type } parts;
+  // an expo-file-system File is the supported native FormData value.
+  const { File: ExpoFile } = await import('expo-file-system');
+  formData.append('recording', new ExpoFile(upload.uri));
 }
 
 export async function buildAttemptFormData(

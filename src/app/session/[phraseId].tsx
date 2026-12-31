@@ -4,9 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { getAttemptFailureMessage, getUserFacingError } from '@/utils/errors';
 import { overrideAttempt, submitAttempt } from '@/api/attempts';
-import { buildAttemptFormData } from '@/audio/upload';
 import { listPhrases } from '@/api/phrases';
 import { createSession, getSession } from '@/api/sessions';
 import type { AttemptResult, Phrase, TherapySession } from '@/api/types';
@@ -16,16 +14,21 @@ import {
   startRecorder,
   stopRecorder,
 } from '@/audio/recorder';
+import { buildAttemptFormData } from '@/audio/upload';
 import { Screen } from '@/components/layout/screen';
 import { ScreenHeader } from '@/components/layout/screen-header';
 import { AppButton } from '@/components/ui/app-button';
 import { PlaceholderCard } from '@/components/ui/placeholder-card';
 import { ROUTES } from '@/constants/routes';
-import { useCalibrationStatus } from '@/features/calibration/calibration-status';
 import {
   AttemptPollTimeoutError,
   waitForAttempt,
 } from '@/features/attempts/poll-attempt';
+import { useCalibrationStatus } from '@/features/calibration/calibration-status';
+import {
+  mergeAttemptSnapshots,
+  recordCreatedAttempt,
+} from '@/features/history/history-store';
 import {
   PhaseIntroOverlay,
   type IntroCardContent,
@@ -48,6 +51,7 @@ import {
   type ClinicalStep,
 } from '@/features/therapy/types';
 import { useTheme } from '@/hooks/use-theme';
+import { getAttemptFailureMessage, getUserFacingError } from '@/utils/errors';
 import { clamp, nowMs } from '@/utils/time';
 
 type StepState = 'intro' | 'active' | 'evaluating' | 'retry' | 'complete' | 'final';
@@ -165,7 +169,7 @@ function buildIntroCards(step: ClinicalStep, phrase: Phrase): IntroCardContent[]
     return [
       {
         title: 'Listen to the beat',
-        body: `The metronome will play at ${phrase.bpm} BPM for a few seconds. Just listen — no tapping or singing.`,
+        body: `The metronome will play at ${phrase.bpm} BPM for a few seconds. Just listen along for now`,
       },
     ];
   }
@@ -909,6 +913,20 @@ export default function TherapySessionScreen() {
     }
 
     if (!isCurrentRun(token)) return;
+
+    try {
+      await recordCreatedAttempt({
+        phraseId: phrase?.id ?? phraseId ?? '',
+        phraseText: phrase?.text ?? 'Therapy phrase',
+        bpm: phrase?.bpm ?? null,
+        attempt: created,
+        recordingUri: params.uri,
+      });
+    } catch {
+      // Local history is best effort; scoring continues on the backend.
+    }
+    if (!isCurrentRun(token)) return;
+
     await finishAttemptEvaluation(token, params.step, params.trialIndex, created.id);
   }
 
@@ -962,6 +980,14 @@ export default function TherapySessionScreen() {
     }
 
     if (!isCurrentRun(token)) return;
+
+    try {
+      await mergeAttemptSnapshots([finalAttempt]);
+    } catch {
+      // History status refresh is best effort; backend remains authoritative.
+    }
+    if (!isCurrentRun(token)) return;
+
     const sessionId = sessionIdRef.current;
     if (!sessionId) {
       failWith(
@@ -1113,6 +1139,7 @@ export default function TherapySessionScreen() {
 
     try {
       const updated = await overrideAttempt(failureAttemptId);
+      void mergeAttemptSnapshots([updated]).catch(() => {});
       const refreshed = await fetchSessionAfterAttempt(
         sessionId,
         updated,

@@ -4,10 +4,10 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/layout/screen';
 import { ScreenHeader } from '@/components/layout/screen-header';
+import { useCalibrationStatus } from '@/features/calibration/calibration-status';
 import { CalibrationCaptureCard } from '@/features/calibration/components/calibration-capture-card';
 import { CalibrationStatusCard } from '@/features/calibration/components/calibration-status-card';
 import { useVoiceCalibration } from '@/features/calibration/hooks/use-voice-calibration';
-import { useCalibrationStatus } from '@/features/calibration/calibration-status';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function CalibrationScreen() {
@@ -36,7 +36,7 @@ export default function CalibrationScreen() {
       <View style={styles.content}>
         <ScreenHeader
           title="Calibration"
-          subtitle="Check your microphone and hold a steady, comfortable ‘ah’."
+          subtitle=""
         />
 
         <CalibrationStatusCard status={status} onRetry={refresh} />
@@ -45,7 +45,7 @@ export default function CalibrationScreen() {
           accessibilityRole="header"
           style={[styles.instruction, { color: theme.text }]}
         >
-          Hold an ‘ahhhhhhhh’ for at least 5 seconds at your most comfortable voice.
+          Say "Ahh" for 5 seconds at a comfortable pitch.
         </Text>
 
         <CalibrationCaptureCard

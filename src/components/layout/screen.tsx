@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { YStack } from 'tamagui';
 
@@ -9,12 +9,16 @@ type ScreenProps = {
   children: ReactNode;
   scroll?: boolean;
   edges?: Edge[];
+  refreshing?: boolean;
+  onRefresh?: () => void;
 };
 
 export function Screen({
   children,
   scroll = true,
   edges = ['top', 'left', 'right'],
+  refreshing = false,
+  onRefresh,
 }: ScreenProps) {
   const theme = useTheme();
 
@@ -26,6 +30,17 @@ export function Screen({
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={theme.primary}
+                colors={[theme.primary]}
+                progressBackgroundColor={theme.surface}
+              />
+            ) : undefined
+          }
         >
           <YStack style={{ flex: 1, gap: 16 }}>{children}</YStack>
         </ScrollView>

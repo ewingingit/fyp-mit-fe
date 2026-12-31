@@ -1,10 +1,10 @@
 export const CLINICAL_STEPS = [
-  { number: 1, title: 'Metronome Primer' },
-  { number: 2, title: 'Tap Sync Check' },
-  { number: 3, title: 'Listen & Tap' },
-  { number: 4, title: 'Faded Unison' },
-  { number: 5, title: 'Delayed Recall' },
-  { number: 6, title: 'Functional Test' },
+  { number: 1, title: 'Feel the Beat' }, 
+  { number: 2, title: 'Listen' },
+  { number: 3, title: 'Sing Along' },
+  { number: 4, title: 'Fade Out' },
+  { number: 5, title: 'Try Alone' },
+  { number: 6, title: 'Answer Back' },
 ] as const;
 
 export type ClinicalStep = 1 | 2 | 3 | 4 | 5 | 6;

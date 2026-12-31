@@ -32,7 +32,7 @@ export function CalibrationStatusCard({ status, onRetry }: CalibrationStatusCard
       ? (error ?? 'Could not check your voice calibration. Please try again.')
       : showCalibrated
         ? 'A saved calibration recording exists for your account.'
-        : 'Record a steady ‘ah’ below to create your calibration. Therapy recording and saving a sentence stay locked until it exists.';
+        : 'Perform calibration before undergoing therapeutic process';
 
   return (
     <View

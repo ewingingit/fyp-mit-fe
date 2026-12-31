@@ -13,7 +13,7 @@ The app is a client for the MIT backend API. The backend owns phrase storage, re
   1. **Perform Therapy** (`/therapy`) — phrase library and entry point for six-step sessions.
   2. **Create Sentence** (`/create`) — phrase composer, tempo selection, transient Test Phrase audition, and Save Phrase workflow.
   3. **Calibration** (`/calibration`) — record and save a sustained-vowel voice calibration.
-  4. **History** (`/history`) — past attempts, accuracy results, and recordings *(placeholder)*.
+  4. **History** (`/history`) — past attempts, accuracy results, and recordings saved on this device.
 - **Stack routes:**
   - `/session/[phraseId]` — six-step MIT therapy session.
   - `/attempt/[attemptId]` — attempt detail with accuracy breakdown.
@@ -29,7 +29,7 @@ The app is a client for the MIT backend API. The backend owns phrase storage, re
 | Calibration recording, upload, and user-scoped status | Implemented |
 | Create Sentence composer, BPM selection (25–70), Save Phrase with draft/error handling | Implemented |
 | Test Phrase audio audition (transient preview with synchronized metronome, Stop/Replay) | Implemented |
-| History list and recording playback | Placeholder (includes a temporary link to an attempt scaffold) |
+| History list and recording playback | Implemented (device-local attempt ledger; statuses refreshed via `GET /attempts/{id}`) |
 | Client-side live pitch/timing cues | Not yet implemented |
 
 ### Six-step clinical workflow
@@ -166,7 +166,7 @@ src/
       therapy.tsx         Perform Therapy phrase library
       create.tsx          Create Sentence composer
       calibration.tsx     Calibration capture and status
-      history.tsx         History (placeholder)
+      history.tsx         History list, attempt status sync, recording playback
     session/[phraseId].tsx  Six-step therapy session
     attempt/[attemptId].tsx Attempt detail / accuracy feedback
   api/                    Typed API client and endpoint wrappers
@@ -202,7 +202,8 @@ src/
 ## Notes and limitations
 
 - Attempt evaluation is asynchronous and server-side. The UI displays pending/processing/failed states without placeholder scores.
-- Reference audio and attempt recordings are served through backend-authorized endpoints; the app does not expose storage credentials or private paths.
+- Reference audio is served through the backend-authorized phrase endpoint; the app does not expose storage credentials or private paths.
+- **History is device-local:** because the backend has no session/attempt list endpoint, submitted attempt metadata is kept per signed-in user in AsyncStorage and statuses/scores are refreshed with `GET /api/v1/attempts/{id}`. A copy of each submitted recording is kept in app document storage for playback; when that copy is missing or expired, History shows a clear unavailable state instead of reading private storage paths.
 - Calibration status is read from the signed-in patient's stored calibration rows; a calibration counts as present only when it has a stored recording path. Status fails closed while loading or unavailable, and new calibration recordings are uploaded through `POST /api/v1/calibrations`.
 - **Test Phrase preview:** audition calls `POST /api/v1/phrases/preview`, which synthesizes and streams WAV bytes without creating a phrase, Storage object, session, attempt, score, or History entry. Sentence/BPM edits invalidate the preview, stop playback, and release the transient local audio file; only Save Phrase persists the phrase.
 - **BPM ranges:** Create Sentence and Test Phrase follow the 25–70 BPM requirement (matching backend preview validation 25–70); backend `PhraseCreate.bpm` accepts 25–200.

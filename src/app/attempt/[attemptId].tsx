@@ -11,6 +11,12 @@ import { AppButton } from '@/components/ui/app-button';
 import { AppIcon, type AppIconName } from '@/components/ui/icon';
 import { PlaceholderCard } from '@/components/ui/placeholder-card';
 import { attemptPhaseTitle } from '@/features/attempts/attempt-phase';
+import {
+  attemptEvaluationMeta,
+  attemptOutcomeMeta,
+  attemptToneColors,
+  type AttemptStatusTone,
+} from '@/features/attempts/attempt-status';
 import { AccuracyBreakdown } from '@/features/attempts/components/accuracy-breakdown';
 import {
   AttemptPollTimeoutError,
@@ -21,88 +27,6 @@ import { getAttemptFailureMessage, getUserFacingError } from '@/utils/errors';
 import { formatDateTime } from '@/utils/time';
 
 type LoadState = 'loading' | 'ready' | 'error';
-type PillTone = 'primary' | 'sage' | 'coral';
-
-function toneColors(
-  tone: PillTone,
-  theme: ReturnType<typeof useTheme>
-): { background: string; foreground: string; border: string } {
-  if (tone === 'sage') {
-    return {
-      background: theme.sageSoft,
-      foreground: theme.sage,
-      border: theme.sage,
-    };
-  }
-  if (tone === 'coral') {
-    return {
-      background: theme.coralSoft,
-      foreground: theme.coral,
-      border: theme.coral,
-    };
-  }
-  return {
-    background: theme.primarySoft,
-    foreground: theme.primary,
-    border: theme.primary,
-  };
-}
-
-function evaluationStatusMeta(
-  status: AttemptResult['evaluation_status']
-): { label: string; tone: PillTone; icon: AppIconName } {
-  if (status === 'completed') {
-    return {
-      label: 'Evaluation complete',
-      tone: 'sage',
-      icon: { ios: 'checkmark', android: 'check', web: 'check' },
-    };
-  }
-  if (status === 'failed') {
-    return {
-      label: 'Scoring failed',
-      tone: 'coral',
-      icon: { ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' },
-    };
-  }
-  if (status === 'processing') {
-    return {
-      label: 'Scoring in progress',
-      tone: 'primary',
-      icon: { ios: 'waveform', android: 'graphic_eq', web: 'graphic_eq' },
-    };
-  }
-  return {
-    label: 'Evaluation pending',
-    tone: 'primary',
-    icon: { ios: 'clock', android: 'schedule', web: 'schedule' },
-  };
-}
-
-function outcomeMeta(
-  attempt: AttemptResult
-): { label: string; tone: PillTone; icon: AppIconName } | null {
-  if (attempt.overridden) {
-    return {
-      label: 'Passed by override',
-      tone: 'sage',
-      icon: { ios: 'checkmark', android: 'check', web: 'check' },
-    };
-  }
-  if (attempt.evaluation_status !== 'completed') return null;
-  if (attempt.passed) {
-    return {
-      label: 'Passed',
-      tone: 'sage',
-      icon: { ios: 'checkmark', android: 'check', web: 'check' },
-    };
-  }
-  return {
-    label: 'Not passed',
-    tone: 'coral',
-    icon: { ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' },
-  };
-}
 
 function StatusPill({
   label,
@@ -110,11 +34,11 @@ function StatusPill({
   icon,
 }: {
   label: string;
-  tone: PillTone;
+  tone: AttemptStatusTone;
   icon: AppIconName;
 }) {
   const theme = useTheme();
-  const colors = toneColors(tone, theme);
+  const colors = attemptToneColors(tone, theme);
 
   return (
     <View
@@ -137,13 +61,13 @@ function StatusPanel({
   title,
   children,
 }: {
-  tone: PillTone;
+  tone: AttemptStatusTone;
   icon: AppIconName;
   title: string;
   children: ReactNode;
 }) {
   const theme = useTheme();
-  const colors = toneColors(tone, theme);
+  const colors = attemptToneColors(tone, theme);
 
   return (
     <View
@@ -335,8 +259,8 @@ export default function AttemptDetailScreen() {
       (attempt.evaluation_status === 'completed' && !attempt.passed) ||
       isStuck);
 
-  const statusMeta = evaluationStatusMeta(attempt.evaluation_status);
-  const outcome = outcomeMeta(attempt);
+  const statusMeta = attemptEvaluationMeta(attempt.evaluation_status);
+  const outcome = attemptOutcomeMeta(attempt);
   const createdAt = formatDateTime(attempt.created_at);
 
   return (
