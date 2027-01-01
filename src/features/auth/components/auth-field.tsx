@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { StyleSheet, View, type TextInputProps } from 'react-native';
 
+import { Text, TextInput } from '@/components/ui/app-text';
 import { useTheme } from '@/hooks/use-theme';
 
 type AuthFieldProps = TextInputProps & {

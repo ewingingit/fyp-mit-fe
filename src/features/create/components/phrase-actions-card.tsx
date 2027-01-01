@@ -1,6 +1,7 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
+import { Text } from '@/components/ui/app-text';
 import { AppIcon } from '@/components/ui/icon';
 import { useTheme } from '@/hooks/use-theme';
 

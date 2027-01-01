@@ -1,5 +1,6 @@
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
+import { Text } from '@/components/ui/app-text';
 import { AppIcon, type AppIconName } from '@/components/ui/icon';
 import type { UserRole } from '@/api/types';
 import { useTheme } from '@/hooks/use-theme';

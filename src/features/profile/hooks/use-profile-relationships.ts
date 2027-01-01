@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { listAccessRequests, listApprovedPatients } from '@/api/relationships';
 import type { ClinicianPatientRequest, PatientProfile, UserRole } from '@/api/types';
@@ -10,60 +10,75 @@ export function useProfileRelationships(role: UserRole | null) {
   const [requests, setRequests] = useState<ClinicianPatientRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const requestVersionRef = useRef(0);
+
+  const load = useCallback(async () => {
+    if (!role) {
+      requestVersionRef.current += 1;
+      setIsLoading(false);
+      setError(null);
+      return;
+    }
+
+    const version = requestVersionRef.current + 1;
+    requestVersionRef.current = version;
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      if (role === 'clinician') {
+        const [patientList, requestList] = await Promise.all([
+          listApprovedPatients(),
+          listAccessRequests(),
+        ]);
+        if (requestVersionRef.current !== version) return;
+        setPatients(patientList);
+        setRequests(requestList);
+      } else {
+        const requestList = await listAccessRequests();
+        if (requestVersionRef.current !== version) return;
+        setRequests(requestList);
+        setPatients([]);
+      }
+    } catch (loadError) {
+      if (requestVersionRef.current !== version) return;
+      setError(
+        getUserFacingError(
+          loadError,
+          role === 'clinician'
+            ? 'Could not load your patients. Please try again.'
+            : 'Could not load your care connections. Please try again.'
+        )
+      );
+    } finally {
+      if (requestVersionRef.current === version) setIsLoading(false);
+    }
+  }, [role]);
 
   useFocusEffect(
     useCallback(() => {
-      // reloadKey re-runs this focus effect when the user taps Refresh.
-      void reloadKey;
-
-      if (!role) {
-        setIsLoading(false);
-        return;
-      }
-
-      let cancelled = false;
-      setIsLoading(true);
-      setError(null);
-
-      const load =
-        role === 'clinician'
-          ? listApprovedPatients().then((data) => {
-              if (cancelled) return;
-              setPatients(data);
-              setRequests([]);
-            })
-          : listAccessRequests().then((data) => {
-              if (cancelled) return;
-              setRequests(data);
-              setPatients([]);
-            });
-
-      load
-        .catch((loadError) => {
-          if (cancelled) return;
-          setError(
-            getUserFacingError(
-              loadError,
-              role === 'clinician'
-                ? 'Could not load your patients. Please try again.'
-                : 'Could not load your care connections. Please try again.'
-            )
-          );
-        })
-        .finally(() => {
-          if (!cancelled) setIsLoading(false);
-        });
-
+      void load();
       return () => {
-        cancelled = true;
+        requestVersionRef.current += 1;
       };
-    }, [role, reloadKey])
+    }, [load])
   );
 
-  const reload = useCallback(() => {
-    setReloadKey((value) => value + 1);
+  const reload = useCallback(async () => {
+    await load();
+  }, [load]);
+
+  const upsertRequest = useCallback((updated: ClinicianPatientRequest) => {
+    setRequests((current) => {
+      const exists = current.some((item) => item.id === updated.id);
+      if (!exists) return [updated, ...current];
+      return current.map((item) => (item.id === updated.id ? updated : item));
+    });
   }, []);
 
-  return { patients, requests, isLoading, error, reload };
+  const removeRequest = useCallback((requestId: string) => {
+    setRequests((current) => current.filter((item) => item.id !== requestId));
+  }, []);
+
+  return { patients, requests, isLoading, error, reload, upsertRequest, removeRequest };
 }

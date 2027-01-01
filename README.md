@@ -14,6 +14,7 @@ The app is a client for the MIT backend API. The backend owns phrase storage, re
   2. **Create Sentence** (`/create`) — phrase composer, tempo selection, transient Test Phrase audition, and Save Phrase workflow.
   3. **Calibration** (`/calibration`) — record and save a sustained-vowel voice calibration.
   4. **History** (`/history`) — past attempts, accuracy results, and recordings saved on this device.
+  5. **Profile** (`/profile`) — account details, display name editing, clinician access requests, and patient approval/revocation.
 - **Stack routes:**
   - `/session/[phraseId]` — six-step MIT therapy session.
   - `/attempt/[attemptId]` — attempt detail with accuracy breakdown.
@@ -30,6 +31,7 @@ The app is a client for the MIT backend API. The backend owns phrase storage, re
 | Create Sentence composer, BPM selection (25–70), Save Phrase with draft/error handling | Implemented |
 | Test Phrase audio audition (transient preview with synchronized metronome, Stop/Replay) | Implemented |
 | History list and recording playback | Implemented (device-local attempt ledger; statuses refreshed via `GET /attempts/{id}`) |
+| Profile, display name edit, and clinician/patient access requests | Implemented |
 | Client-side live pitch/timing cues | Not yet implemented |
 
 ### Six-step clinical workflow
@@ -66,6 +68,14 @@ Endpoints currently used:
 - `POST /api/v1/sessions/{id}/attempts` (multipart audio upload)
 - `GET /api/v1/attempts/{id}`
 - `POST /api/v1/attempts/{id}/override`
+- `GET /api/v1/profile`
+- `PATCH /api/v1/profile` (display name)
+- `GET /api/v1/patients` (clinician's approved patients)
+- `GET /api/v1/clinician-patient-requests`
+- `POST /api/v1/clinician-patient-requests` (clinician requests access with a patient account ID)
+- `POST /api/v1/clinician-patient-requests/{id}/approve` (patient approves)
+- `POST /api/v1/clinician-patient-requests/{id}/reject` (patient rejects)
+- `DELETE /api/v1/clinician-patient-relationships/{clinicianId}` (patient revokes access)
 
 ## Prerequisites
 
@@ -167,6 +177,7 @@ src/
       create.tsx          Create Sentence composer
       calibration.tsx     Calibration capture and status
       history.tsx         History list, attempt status sync, recording playback
+      profile.tsx         Profile, care connections, access requests
     session/[phraseId].tsx  Six-step therapy session
     attempt/[attemptId].tsx Attempt detail / accuracy feedback
   api/                    Typed API client and endpoint wrappers
@@ -178,6 +189,7 @@ src/
     attempts/             Accuracy breakdown, polling helpers
     calibration/          Calibration status provider, capture UI, upload hook
     create/               Sentence draft rules, composer components, save/audition hooks
+    profile/              Account card, access request card, relationship cards, profile hooks
   hooks/                  Theme, color scheme, reduced motion
   utils/                  Error formatting, score/time helpers
 .agents/skills/           UI direction and backend-context references

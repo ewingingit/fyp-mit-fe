@@ -1,7 +1,7 @@
 import { RecordingPresets, useAudioRecorder } from 'expo-audio';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { overrideAttempt, submitAttempt } from '@/api/attempts';
@@ -18,6 +18,7 @@ import { buildAttemptFormData } from '@/audio/upload';
 import { Screen } from '@/components/layout/screen';
 import { ScreenHeader } from '@/components/layout/screen-header';
 import { AppButton } from '@/components/ui/app-button';
+import { Text } from '@/components/ui/app-text';
 import { PlaceholderCard } from '@/components/ui/placeholder-card';
 import { ROUTES } from '@/constants/routes';
 import {

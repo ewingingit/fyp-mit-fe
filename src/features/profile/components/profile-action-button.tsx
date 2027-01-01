@@ -1,5 +1,6 @@
-import { Pressable, Text } from 'react-native';
+import { Pressable } from 'react-native';
 
+import { Text } from '@/components/ui/app-text';
 import { useTheme } from '@/hooks/use-theme';
 
 type ProfileActionButtonProps = {
@@ -32,7 +33,7 @@ export function ProfileActionButton({
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
-        minHeight: 40,
+        minHeight: 44,
         paddingHorizontal: 16,
         paddingVertical: 9,
         alignItems: 'center',

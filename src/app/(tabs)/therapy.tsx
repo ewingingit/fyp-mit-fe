@@ -1,11 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import type { Phrase } from '@/api/types';
 import { Screen } from '@/components/layout/screen';
 import { ScreenHeader } from '@/components/layout/screen-header';
 import { AppButton } from '@/components/ui/app-button';
+import { Text } from '@/components/ui/app-text';
 import { AppIcon } from '@/components/ui/icon';
 import { PlaceholderCard } from '@/components/ui/placeholder-card';
 import { ROUTES } from '@/constants/routes';

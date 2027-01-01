@@ -2,6 +2,7 @@ import { Tabs } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
 import { AppIcon } from '@/components/ui/icon';
+import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function TabLayout() {
@@ -16,6 +17,7 @@ export default function TabLayout() {
         tabBarInactiveTintColor: theme.textSecondary,
         tabBarLabelPosition: 'below-icon',
         tabBarLabelStyle: {
+          fontFamily: Fonts.sans,
           fontSize: 11,
           fontWeight: '600',
         },

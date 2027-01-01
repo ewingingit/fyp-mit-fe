@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Text } from '@/components/ui/app-text';
 import { AppIcon } from '@/components/ui/icon';
 import { BPM_OPTIONS, MAX_BPM, MIN_BPM } from '@/features/create/phrase-draft';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';

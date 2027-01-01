@@ -1,5 +1,6 @@
 import '@tamagui/native/setup-safe-area';
 
+import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -8,7 +9,7 @@ import { View } from 'react-native';
 import { TamaguiProvider } from 'tamagui';
 
 import { ROUTES } from '@/constants/routes';
-import { Colors } from '@/constants/theme';
+import { APP_FONT_FAMILY, Colors, Fonts } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/features/auth/auth-context';
 import { CalibrationStatusProvider } from '@/features/calibration/calibration-status';
 import { ThemeModeProvider, useThemeMode } from '@/features/theme/theme-context';
@@ -60,7 +61,7 @@ function RootNavigator() {
           screenOptions={{
             headerStyle: { backgroundColor: theme.surface },
             headerTintColor: theme.text,
-            headerTitleStyle: { fontWeight: '700' },
+            headerTitleStyle: { fontFamily: Fonts.sans, fontWeight: '700' },
             contentStyle: { backgroundColor: theme.background },
           }}
         >
@@ -90,6 +91,22 @@ function RootLayoutContent() {
 }
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts([
+    {
+      fontFamily: APP_FONT_FAMILY,
+      fontDefinitions: [
+        {
+          path: require('../../assets/fonts/Outfit-Variable.ttf'),
+          weight: '100 900',
+        },
+      ],
+    },
+  ]);
+
+  if (!fontsLoaded && !fontError) {
+    return null;
+  }
+
   return (
     <ThemeModeProvider>
       <RootLayoutContent />

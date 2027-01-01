@@ -1,9 +1,10 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 
 import { Screen } from '@/components/layout/screen';
 import { ScreenHeader } from '@/components/layout/screen-header';
+import { Text } from '@/components/ui/app-text';
 import { useCalibrationStatus } from '@/features/calibration/calibration-status';
 import { CalibrationCaptureCard } from '@/features/calibration/components/calibration-capture-card';
 import { CalibrationStatusCard } from '@/features/calibration/components/calibration-status-card';

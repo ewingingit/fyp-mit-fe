@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import type { UserRole } from '@/api/types';
 import { Screen } from '@/components/layout/screen';
 import { AppButton } from '@/components/ui/app-button';
+import { Text } from '@/components/ui/app-text';
 import { AppIcon } from '@/components/ui/icon';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { useAuth } from '@/features/auth/auth-context';

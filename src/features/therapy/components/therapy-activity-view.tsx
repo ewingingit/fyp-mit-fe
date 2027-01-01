@@ -1,8 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { Phrase } from '@/api/types';
 import { AppButton } from '@/components/ui/app-button';
+import { Text } from '@/components/ui/app-text';
 import { AppIcon } from '@/components/ui/icon';
 import { MagicRingTapTarget } from '@/features/therapy/components/magic-ring-tap-target';
 import {

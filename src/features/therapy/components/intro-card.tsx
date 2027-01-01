@@ -1,6 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 
+import { Text } from '@/components/ui/app-text';
 import { useTheme } from '@/hooks/use-theme';
 
 type IntroCardProps = {

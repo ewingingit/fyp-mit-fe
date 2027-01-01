@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { Text, TextInput } from '@/components/ui/app-text';
 import { AppIcon, type AppIconName } from '@/components/ui/icon';
 import type { PhraseDraftAnalysis } from '@/features/create/phrase-draft';
 import type { PhraseDraftStatus } from '@/features/create/hooks/use-phrase-draft';

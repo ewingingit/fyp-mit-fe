@@ -16,6 +16,7 @@ import {
   logout as logoutRequest,
   signup as signupRequest,
 } from '@/api/auth';
+import { updateProfile as updateProfileRequest } from '@/api/profile';
 import { clearSession, getSessionSnapshot, loadStoredSession, saveSession, subscribeSession } from '@/api/token-store';
 import type { AuthLoginInput, AuthSignupInput, UserProfile } from '@/api/types';
 import { getUserFacingError } from '@/utils/errors';
@@ -31,6 +32,7 @@ type AuthContextValue = {
   signIn: (input: AuthLoginInput) => Promise<void>;
   signUp: (input: AuthSignupInput) => Promise<SignUpOutcome>;
   signOut: () => Promise<void>;
+  updateProfile: (displayName: string | null) => Promise<UserProfile>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -126,9 +128,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const updateProfile = useCallback(async (displayName: string | null) => {
+    const updated = await updateProfileRequest(displayName);
+    setUser(updated);
+    const current = getSessionSnapshot();
+    if (current) {
+      await saveSession({ ...current, profile: updated });
+    }
+    return updated;
+  }, []);
+
   const value = useMemo<AuthContextValue>(
-    () => ({ user, isLoading, signIn, signUp, signOut }),
-    [user, isLoading, signIn, signUp, signOut]
+    () => ({ user, isLoading, signIn, signUp, signOut, updateProfile }),
+    [user, isLoading, signIn, signUp, signOut, updateProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

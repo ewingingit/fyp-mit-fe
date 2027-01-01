@@ -33,6 +33,8 @@ const FRIENDLY_CODE_MESSAGES: Record<string, string> = {
   RELATIONSHIP_CONFLICT: 'A pending or approved connection already exists.',
   RELATIONSHIP_UNAVAILABLE: 'Care connections are temporarily unavailable. Please try again.',
   AUTHORIZATION_UNAVAILABLE: 'Access control is temporarily unavailable. Please try again.',
+  PROFILE_UNAVAILABLE: 'Profile service is temporarily unavailable. Please try again.',
+  PROFILE_UPDATE_FAILED: 'Your profile could not be updated. Please try again.',
 };
 
 const ATTEMPT_ERROR_MESSAGES: Record<string, string> = {

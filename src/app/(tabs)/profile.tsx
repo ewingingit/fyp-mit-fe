@@ -1,24 +1,27 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import {
   approveAccessRequest,
+  createAccessRequest,
   rejectAccessRequest,
   revokeClinicianAccess,
 } from '@/api/relationships';
 import { Screen } from '@/components/layout/screen';
 import { ScreenHeader } from '@/components/layout/screen-header';
 import { AppButton } from '@/components/ui/app-button';
+import { Text } from '@/components/ui/app-text';
 import { ConfirmModal } from '@/components/ui/confirm-modal';
-import { AppIcon } from '@/components/ui/icon';
 import { PlaceholderCard } from '@/components/ui/placeholder-card';
 import { useAuth } from '@/features/auth/auth-context';
 import { ProfileAccountCard } from '@/features/profile/components/profile-account-card';
 import { ProfileActionButton } from '@/features/profile/components/profile-action-button';
+import { ProfileNotice } from '@/features/profile/components/profile-notice';
 import { RelationshipCard } from '@/features/profile/components/relationship-card';
+import { RequestAccessCard } from '@/features/profile/components/request-access-card';
+import { getProfileActionError } from '@/features/profile/get-profile-action-error';
 import { useProfileRelationships } from '@/features/profile/hooks/use-profile-relationships';
 import { useTheme } from '@/hooks/use-theme';
-import { getUserFacingError } from '@/utils/errors';
 
 function formatDate(value?: string | null) {
   if (!value) return null;
@@ -33,10 +36,9 @@ function formatDate(value?: string | null) {
 
 export default function ProfileScreen() {
   const theme = useTheme();
-  const { user, signOut } = useAuth();
-  const { patients, requests, isLoading, error, reload } = useProfileRelationships(
-    user?.role ?? null
-  );
+  const { user, signOut, updateProfile } = useAuth();
+  const { patients, requests, isLoading, error, reload, upsertRequest, removeRequest } =
+    useProfileRelationships(user?.role ?? null);
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -60,6 +62,7 @@ export default function ProfileScreen() {
   const isClinician = user.role === 'clinician';
   const activeRequests = isClinician ? [] : requests.filter((item) => item.status === 'approved');
   const pendingRequests = isClinician ? [] : requests.filter((item) => item.status === 'pending');
+  const pendingOutgoing = isClinician ? requests.filter((item) => item.status === 'pending') : [];
 
   const runAction = async (key: string, action: () => Promise<unknown>, fallback: string) => {
     if (busyKey) return;
@@ -67,18 +70,26 @@ export default function ProfileScreen() {
     setActionError(null);
     try {
       await action();
-      reload();
     } catch (actionFailure) {
-      setActionError(getUserFacingError(actionFailure, fallback));
+      setActionError(getProfileActionError(actionFailure, fallback));
     } finally {
       setBusyKey(null);
     }
   };
 
+  const handleRequestAccess = async (patientId: string) => {
+    const created = await createAccessRequest(patientId);
+    upsertRequest(created);
+    await reload();
+  };
+
   const handleApprove = (requestId: string) => {
     void runAction(
       `approve:${requestId}`,
-      () => approveAccessRequest(requestId),
+      async () => {
+        const updated = await approveAccessRequest(requestId);
+        upsertRequest(updated);
+      },
       'Could not approve this request. Please try again.'
     );
   };
@@ -86,7 +97,10 @@ export default function ProfileScreen() {
   const handleReject = (requestId: string) => {
     void runAction(
       `reject:${requestId}`,
-      () => rejectAccessRequest(requestId),
+      async () => {
+        const updated = await rejectAccessRequest(requestId);
+        upsertRequest(updated);
+      },
       'Could not reject this request. Please try again.'
     );
   };
@@ -97,7 +111,17 @@ export default function ProfileScreen() {
     if (!clinicianId) return;
     void runAction(
       `revoke:${clinicianId}`,
-      () => revokeClinicianAccess(clinicianId),
+      async () => {
+        await revokeClinicianAccess(clinicianId);
+        const requestId = requests.find(
+          (item) => item.clinician_id === clinicianId && item.status === 'approved'
+        )?.id;
+        if (requestId) {
+          removeRequest(requestId);
+        } else {
+          await reload();
+        }
+      },
       'Could not remove clinician access. Please try again.'
     );
   };
@@ -118,45 +142,31 @@ export default function ProfileScreen() {
       <Screen>
         <ScreenHeader title="Profile" subtitle="Your account and care connections." />
 
-        <ProfileAccountCard profile={user} />
+        <ProfileAccountCard profile={user} onSaveName={updateProfile} />
 
-        {actionError ? (
-          <View
-            style={[
-              styles.banner,
-              { backgroundColor: theme.coralSoft, borderColor: theme.coral },
-            ]}
-            accessibilityLiveRegion="polite"
-          >
-            <AppIcon
-              name={{ ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' }}
-              size={20}
-              color={theme.coral}
-            />
-            <Text style={[styles.bannerText, { color: theme.text }]}>{actionError}</Text>
-          </View>
-        ) : null}
+        {actionError ? <ProfileNotice tone="error" message={actionError} /> : null}
 
         <View style={styles.sectionHeader}>
           <View style={{ flex: 1, gap: 4 }}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              {isClinician ? 'Patients under your care' : 'Your clinician'}
-            </Text>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>Care connections</Text>
             <Text style={[styles.sectionSubtitle, { color: theme.textSecondary }]}>
               {isClinician
-                ? 'Only patients who approved your access request are listed.'
-                : 'Clinicians with approved access to your therapy data.'}
+                ? 'Request access with a patient account ID. Only patients who approve your request are listed.'
+                : 'Share your account ID with a clinician so they can request access.'}
             </Text>
           </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Refresh care connections"
+            accessibilityState={{ disabled: isLoading }}
             hitSlop={8}
             disabled={isLoading}
             onPress={reload}
             style={({ pressed }) => ({
-              paddingHorizontal: 12,
-              paddingVertical: 8,
+              minHeight: 44,
+              paddingHorizontal: 14,
+              alignItems: 'center',
+              justifyContent: 'center',
               borderRadius: 999,
               backgroundColor: theme.surface,
               borderWidth: 1,
@@ -167,6 +177,8 @@ export default function ProfileScreen() {
             <Text style={{ color: theme.primary, fontSize: 13, fontWeight: '800' }}>Refresh</Text>
           </Pressable>
         </View>
+
+        {isClinician ? <RequestAccessCard onRequest={handleRequestAccess} /> : null}
 
         {isLoading ? (
           <View style={styles.stateBlock} accessibilityLiveRegion="polite">
@@ -184,28 +196,57 @@ export default function ProfileScreen() {
             <AppButton label="Try again" variant="secondary" onPress={reload} />
           </PlaceholderCard>
         ) : isClinician ? (
-          patients.length === 0 ? (
+          patients.length === 0 && pendingOutgoing.length === 0 ? (
             <PlaceholderCard
               icon={{ ios: 'person.2', android: 'group', web: 'group' }}
               title="No patients yet"
-              body="Patients appear here once they approve your access request using their account ID."
+              body="Send an access request with a patient's account ID. Patients you link appear here after they approve it."
             />
           ) : (
             <View style={{ gap: 12 }}>
-              {patients.map((patient) => {
-                const memberSince = formatDate(patient.created_at);
-                return (
-                  <RelationshipCard
-                    key={patient.user_id}
-                    icon={{ ios: 'person', android: 'person', web: 'person' }}
-                    title="Patient"
-                    subtitle="Approved access to therapy data"
-                    idValue={patient.user_id}
-                    timestamp={memberSince ? `Account created ${memberSince}` : null}
-                    badge={{ label: 'Approved', tone: 'sage' }}
-                  />
-                );
-              })}
+              {patients.length > 0 ? (
+                <View style={{ gap: 10 }}>
+                  <Text style={[styles.subSectionTitle, { color: theme.text }]}>
+                    Approved patients
+                  </Text>
+                  {patients.map((patient) => {
+                    const memberSince = formatDate(patient.created_at);
+                    return (
+                      <RelationshipCard
+                        key={patient.user_id}
+                        icon={{ ios: 'person', android: 'person', web: 'person' }}
+                        title={patient.display_name?.trim() || 'Patient'}
+                        subtitle="Approved access to therapy data"
+                        idValue={patient.user_id}
+                        timestamp={memberSince ? `Account created ${memberSince}` : null}
+                        badge={{ label: 'Approved', tone: 'sage' }}
+                      />
+                    );
+                  })}
+                </View>
+              ) : null}
+
+              {pendingOutgoing.length > 0 ? (
+                <View style={{ gap: 10 }}>
+                  <Text style={[styles.subSectionTitle, { color: theme.text }]}>
+                    Pending requests
+                  </Text>
+                  {pendingOutgoing.map((request) => {
+                    const requestedOn = formatDate(request.created_at);
+                    return (
+                      <RelationshipCard
+                        key={request.id}
+                        icon={{ ios: 'clock', android: 'schedule', web: 'schedule' }}
+                        title={request.patient_display_name?.trim() || 'Patient'}
+                        subtitle="Waiting for the patient to approve your request"
+                        idValue={request.patient_id}
+                        timestamp={requestedOn ? `Requested ${requestedOn}` : null}
+                        badge={{ label: 'Pending', tone: 'coral' }}
+                      />
+                    );
+                  })}
+                </View>
+              ) : null}
             </View>
           )
         ) : (
@@ -214,43 +255,14 @@ export default function ProfileScreen() {
               <PlaceholderCard
                 icon={{ ios: 'stethoscope', android: 'medical_services', web: 'medical_services' }}
                 title="No clinician linked"
-                body="When a clinician requests access using your account ID, you can approve or reject it here."
+                body="When a clinician sends you an access request using your account ID, it appears here for you to approve or reject."
               />
             ) : null}
 
-            {activeRequests.length === 0 && pendingRequests.length > 0 ? (
-              <Text style={{ color: theme.textSecondary, fontSize: 14, lineHeight: 20 }}>
-                No clinician has approved access yet. Review pending requests below.
-              </Text>
-            ) : null}
-
-            {activeRequests.map((request) => {
-              const approvedOn = formatDate(request.responded_at ?? request.created_at);
-              const isRevoking = busyKey === `revoke:${request.clinician_id}`;
-              return (
-                <RelationshipCard
-                  key={request.id}
-                  icon={{ ios: 'stethoscope', android: 'medical_services', web: 'medical_services' }}
-                  title="Clinician"
-                  subtitle="In charge of your therapy care"
-                  idValue={request.clinician_id}
-                  timestamp={approvedOn ? `Approved ${approvedOn}` : null}
-                  badge={{ label: 'Approved', tone: 'primary' }}
-                >
-                  <ProfileActionButton
-                    label={isRevoking ? 'Removing…' : 'Remove access'}
-                    tone="danger"
-                    disabled={busyKey !== null}
-                    onPress={() => setRevokeTarget(request.clinician_id)}
-                  />
-                </RelationshipCard>
-              );
-            })}
-
             {pendingRequests.length > 0 ? (
-              <View style={{ gap: 10, marginTop: 4 }}>
+              <View style={{ gap: 10 }}>
                 <Text style={[styles.subSectionTitle, { color: theme.text }]}>
-                  Pending access requests
+                  Pending requests
                 </Text>
                 {pendingRequests.map((request) => {
                   const requestedOn = formatDate(request.created_at);
@@ -260,7 +272,7 @@ export default function ProfileScreen() {
                     <RelationshipCard
                       key={request.id}
                       icon={{ ios: 'clock', android: 'schedule', web: 'schedule' }}
-                      title="Clinician request"
+                      title={request.clinician_display_name?.trim() || 'Clinician'}
                       subtitle="Requesting access to your therapy data"
                       idValue={request.clinician_id}
                       timestamp={requestedOn ? `Requested ${requestedOn}` : null}
@@ -277,6 +289,36 @@ export default function ProfileScreen() {
                         tone="secondary"
                         disabled={busyKey !== null}
                         onPress={() => handleReject(request.id)}
+                      />
+                    </RelationshipCard>
+                  );
+                })}
+              </View>
+            ) : null}
+
+            {activeRequests.length > 0 ? (
+              <View style={{ gap: 10 }}>
+                <Text style={[styles.subSectionTitle, { color: theme.text }]}>
+                  Approved clinicians
+                </Text>
+                {activeRequests.map((request) => {
+                  const approvedOn = formatDate(request.responded_at ?? request.created_at);
+                  const isRevoking = busyKey === `revoke:${request.clinician_id}`;
+                  return (
+                    <RelationshipCard
+                      key={request.id}
+                      icon={{ ios: 'stethoscope', android: 'medical_services', web: 'medical_services' }}
+                      title={request.clinician_display_name?.trim() || 'Clinician'}
+                      subtitle="In charge of your therapy care"
+                      idValue={request.clinician_id}
+                      timestamp={approvedOn ? `Approved ${approvedOn}` : null}
+                      badge={{ label: 'Approved', tone: 'primary' }}
+                    >
+                      <ProfileActionButton
+                        label={isRevoking ? 'Removing…' : 'Remove access'}
+                        tone="danger"
+                        disabled={busyKey !== null}
+                        onPress={() => setRevokeTarget(request.clinician_id)}
                       />
                     </RelationshipCard>
                   );
@@ -323,21 +365,6 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  bannerText: {
-    flex: 1,
-    fontSize: 13,
-    lineHeight: 19,
-    fontWeight: '600',
-  },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',

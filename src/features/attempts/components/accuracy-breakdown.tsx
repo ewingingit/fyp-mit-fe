@@ -1,6 +1,7 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { AttemptResult } from '@/api/types';
+import { Text } from '@/components/ui/app-text';
 import { useTheme } from '@/hooks/use-theme';
 import { formatAccuracyScore } from '@/utils/scores';
 

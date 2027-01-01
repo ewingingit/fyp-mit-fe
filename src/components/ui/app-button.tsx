@@ -1,5 +1,6 @@
-import { Pressable, Text } from 'react-native';
+import { Pressable } from 'react-native';
 
+import { Text } from '@/components/ui/app-text';
 import { useTheme } from '@/hooks/use-theme';
 
 type AppButtonProps = {

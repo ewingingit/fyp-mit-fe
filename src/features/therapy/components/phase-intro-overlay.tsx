@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, Text } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet } from 'react-native';
 
+import { Text } from '@/components/ui/app-text';
 import { IntroCard } from '@/features/therapy/components/intro-card';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 

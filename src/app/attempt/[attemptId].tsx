@@ -1,13 +1,14 @@
 import { useLocalSearchParams } from 'expo-router';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { overrideAttempt } from '@/api/attempts';
 import type { AttemptResult } from '@/api/types';
 import { Screen } from '@/components/layout/screen';
 import { ScreenHeader } from '@/components/layout/screen-header';
 import { AppButton } from '@/components/ui/app-button';
+import { Text } from '@/components/ui/app-text';
 import { AppIcon, type AppIconName } from '@/components/ui/icon';
 import { PlaceholderCard } from '@/components/ui/placeholder-card';
 import { attemptPhaseTitle } from '@/features/attempts/attempt-phase';

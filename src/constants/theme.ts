@@ -49,30 +49,14 @@ export const Colors = {
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 export type AppTheme = (typeof Colors)[keyof typeof Colors];
 
-export const Fonts = Platform.select({
-  ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
-    serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
-    rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
-    mono: 'ui-monospace',
-  },
-  default: {
-    sans: 'normal',
-    serif: 'serif',
-    rounded: 'normal',
-    mono: 'monospace',
-  },
-  web: {
-    sans: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-rounded)',
-    mono: 'var(--font-mono)',
-  },
-});
+export const APP_FONT_FAMILY = 'Outfit';
+
+export const Fonts = {
+  sans: APP_FONT_FAMILY,
+  serif: APP_FONT_FAMILY,
+  rounded: APP_FONT_FAMILY,
+  mono: APP_FONT_FAMILY,
+} as const;
 
 export const Spacing = {
   half: 2,

@@ -105,6 +105,7 @@ export type UserProfile = {
   user_id: string;
   email: string;
   role: UserRole;
+  display_name?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
 };
@@ -144,11 +145,14 @@ export type ClinicianPatientRequest = {
   created_at: string;
   updated_at: string;
   responded_at: string | null;
+  clinician_display_name?: string | null;
+  patient_display_name?: string | null;
 };
 
 export type PatientProfile = {
   user_id: string;
   role: 'patient';
+  display_name?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
 };

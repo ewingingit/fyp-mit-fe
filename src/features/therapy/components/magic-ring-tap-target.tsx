@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { Text } from '@/components/ui/app-text';
 import { AppIcon } from '@/components/ui/icon';
 import { MagicRings } from '@/components/ui/magic-ring';
 import { useThemeMode } from '@/features/theme/theme-context';
