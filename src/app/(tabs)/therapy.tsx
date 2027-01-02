@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import type { Phrase } from '@/api/types';
@@ -12,13 +11,13 @@ import { PlaceholderCard } from '@/components/ui/placeholder-card';
 import { ROUTES } from '@/constants/routes';
 import { useCalibrationStatus } from '@/features/calibration/calibration-status';
 import { PhraseCard } from '@/features/therapy/components/phrase-card';
+import { usePhrases } from '@/features/therapy/hooks/use-phrases';
 import { useReferenceAudioPreview } from '@/features/therapy/hooks/use-reference-audio-preview';
 import { useTheme } from '@/hooks/use-theme';
-import { listPhrases } from '@/api/phrases';
 import { getUserFacingError } from '@/utils/errors';
 
 export default function TherapyScreen() {
-  const router = useRouter();
+  const { push } = useRouter();
   const theme = useTheme();
   const {
     isCalibrated,
@@ -27,39 +26,26 @@ export default function TherapyScreen() {
     refresh: refreshCalibration,
   } = useCalibrationStatus();
   const preview = useReferenceAudioPreview();
-
-  const [phrases, setPhrases] = useState<Phrase[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    listPhrases()
-      .then((data) => {
-        if (cancelled) return;
-        setPhrases(data);
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        setLoadError(getUserFacingError(error, 'Could not load phrases. Please try again.'));
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadKey]);
+  const {
+    data: phraseData,
+    error: phrasesError,
+    isFetching: isFetchingPhrases,
+    isLoading: isPhrasesLoading,
+    refetch: refetchPhrases,
+  } = usePhrases();
+  const phrases = phraseData ?? [];
+  const isLoading = isPhrasesLoading || (isFetchingPhrases && phraseData === undefined);
+  const loadError =
+    phraseData === undefined && phrasesError
+      ? getUserFacingError(phrasesError, 'Could not load phrases. Please try again.')
+      : null;
 
   const handleSelectPhrase = (phrase: Phrase) => {
     if (!isCalibrated) {
-      router.push(ROUTES.calibration);
+      push(ROUTES.calibration);
       return;
     }
-    router.push(ROUTES.session(phrase.id));
+    push(ROUTES.session(phrase.id));
   };
 
   const showCalibrated = isCalibrated && !isCalibrationLoading && !calibrationError;
@@ -126,7 +112,7 @@ export default function TherapyScreen() {
         {!isCalibrationLoading && (calibrationError || !showCalibrated) ? (
           <Pressable
             onPress={
-              calibrationError ? refreshCalibration : () => router.push(ROUTES.calibration)
+              calibrationError ? refreshCalibration : () => push(ROUTES.calibration)
             }
             accessibilityRole="button"
             accessibilityLabel={
@@ -176,9 +162,7 @@ export default function TherapyScreen() {
             label="Try again"
             variant="secondary"
             onPress={() => {
-              setIsLoading(true);
-              setLoadError(null);
-              setReloadKey((value) => value + 1);
+              void refetchPhrases();
             }}
           />
         </PlaceholderCard>
@@ -188,7 +172,7 @@ export default function TherapyScreen() {
           title="No phrases yet"
           body="Create a sentence to add an intoned phrase to your library."
         >
-          <AppButton label="Create a sentence" onPress={() => router.push(ROUTES.create)} />
+          <AppButton label="Create a sentence" onPress={() => push(ROUTES.create)} />
         </PlaceholderCard>
       ) : (
         <View style={{ gap: 12 }}>

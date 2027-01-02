@@ -1,84 +1,206 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef } from 'react';
 
-import { listAccessRequests, listApprovedPatients } from '@/api/relationships';
-import type { ClinicianPatientRequest, PatientProfile, UserRole } from '@/api/types';
+import {
+  approveAccessRequest,
+  createAccessRequest,
+  listAccessRequests,
+  listApprovedPatients,
+  rejectAccessRequest,
+  revokeClinicianAccess,
+} from '@/api/relationships';
+import { queryKeys } from '@/api/query-keys';
+import type { ClinicianPatientRequest } from '@/api/types';
+import { useAuth } from '@/features/auth/auth-context';
 import { getUserFacingError } from '@/utils/errors';
 
-export function useProfileRelationships(role: UserRole | null) {
-  const [patients, setPatients] = useState<PatientProfile[]>([]);
-  const [requests, setRequests] = useState<ClinicianPatientRequest[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const requestVersionRef = useRef(0);
+export function useProfileRelationships() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const userId = user?.user_id ?? null;
+  const role = user?.role ?? null;
+  const isClinician = role === 'clinician';
 
-  const load = useCallback(async () => {
-    if (!role) {
-      requestVersionRef.current += 1;
-      setIsLoading(false);
-      setError(null);
-      return;
-    }
+  const {
+    data: requestData,
+    error: requestsError,
+    isFetching: isFetchingRequests,
+    isPending: isPendingRequests,
+    refetch: refetchRequests,
+  } = useQuery({
+    queryKey: queryKeys.relationshipRequests(userId),
+    queryFn: listAccessRequests,
+    enabled: Boolean(userId),
+  });
 
-    const version = requestVersionRef.current + 1;
-    requestVersionRef.current = version;
-    setIsLoading(true);
-    setError(null);
+  const {
+    data: patientData,
+    error: patientsError,
+    isFetching: isFetchingPatients,
+    isPending: isPendingPatients,
+    refetch: refetchPatients,
+  } = useQuery({
+    queryKey: queryKeys.relationshipPatients(userId),
+    queryFn: listApprovedPatients,
+    enabled: Boolean(userId) && isClinician,
+  });
 
-    try {
-      if (role === 'clinician') {
-        const [patientList, requestList] = await Promise.all([
-          listApprovedPatients(),
-          listAccessRequests(),
-        ]);
-        if (requestVersionRef.current !== version) return;
-        setPatients(patientList);
-        setRequests(requestList);
-      } else {
-        const requestList = await listAccessRequests();
-        if (requestVersionRef.current !== version) return;
-        setRequests(requestList);
-        setPatients([]);
-      }
-    } catch (loadError) {
-      if (requestVersionRef.current !== version) return;
-      setError(
-        getUserFacingError(
-          loadError,
-          role === 'clinician'
-            ? 'Could not load your patients. Please try again.'
-            : 'Could not load your care connections. Please try again.'
-        )
-      );
-    } finally {
-      if (requestVersionRef.current === version) setIsLoading(false);
-    }
-  }, [role]);
+  const firstFocusRef = useRef(true);
 
   useFocusEffect(
     useCallback(() => {
-      void load();
-      return () => {
-        requestVersionRef.current += 1;
-      };
-    }, [load])
+      if (!userId || !role) return;
+
+      if (firstFocusRef.current) {
+        firstFocusRef.current = false;
+        return;
+      }
+
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.relationships(userId),
+        refetchType: 'active',
+      });
+    }, [queryClient, role, userId])
   );
 
   const reload = useCallback(async () => {
-    await load();
-  }, [load]);
+    if (!userId || !role) return;
 
-  const upsertRequest = useCallback((updated: ClinicianPatientRequest) => {
-    setRequests((current) => {
-      const exists = current.some((item) => item.id === updated.id);
-      if (!exists) return [updated, ...current];
-      return current.map((item) => (item.id === updated.id ? updated : item));
-    });
-  }, []);
+    if (isClinician) {
+      await Promise.all([refetchRequests(), refetchPatients()]);
+      return;
+    }
+    await refetchRequests();
+  }, [isClinician, refetchPatients, refetchRequests, role, userId]);
 
-  const removeRequest = useCallback((requestId: string) => {
-    setRequests((current) => current.filter((item) => item.id !== requestId));
-  }, []);
+  const upsertRequestInCache = useCallback(
+    (updated: ClinicianPatientRequest) => {
+      if (!userId) return;
 
-  return { patients, requests, isLoading, error, reload, upsertRequest, removeRequest };
+      queryClient.setQueryData<ClinicianPatientRequest[]>(
+        queryKeys.relationshipRequests(userId),
+        (current) => {
+          const items = current ?? [];
+          if (!items.some((item) => item.id === updated.id)) {
+            return [updated, ...items];
+          }
+          return items.map((item) => (item.id === updated.id ? updated : item));
+        }
+      );
+    },
+    [queryClient, userId]
+  );
+
+  const { mutateAsync: createRequestMutation } = useMutation({
+    mutationFn: createAccessRequest,
+    onSuccess: (created) => {
+      upsertRequestInCache(created);
+      if (userId) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.relationshipRequests(userId),
+        });
+      }
+    },
+  });
+
+  const { mutateAsync: approveRequestMutation } = useMutation({
+    mutationFn: approveAccessRequest,
+    onSuccess: upsertRequestInCache,
+  });
+
+  const { mutateAsync: rejectRequestMutation } = useMutation({
+    mutationFn: rejectAccessRequest,
+    onSuccess: upsertRequestInCache,
+  });
+
+  const { mutateAsync: revokeClinicianMutation } = useMutation({
+    mutationFn: revokeClinicianAccess,
+    onSuccess: (_result, clinicianId) => {
+      if (!userId) return;
+
+      const requestKey = queryKeys.relationshipRequests(userId);
+      const current = queryClient.getQueryData<ClinicianPatientRequest[]>(requestKey);
+      const hasApprovedRequest = (current ?? []).some(
+        (item) => item.clinician_id === clinicianId && item.status === 'approved'
+      );
+
+      if (hasApprovedRequest) {
+        queryClient.setQueryData<ClinicianPatientRequest[]>(
+          requestKey,
+          (items) =>
+            (items ?? []).filter(
+              (item) =>
+                !(item.clinician_id === clinicianId && item.status === 'approved')
+            )
+        );
+        return;
+      }
+
+      void queryClient.invalidateQueries({ queryKey: requestKey });
+    },
+  });
+
+  const requestAccess = useCallback(
+    async (patientId: string) => {
+      await createRequestMutation(patientId);
+    },
+    [createRequestMutation]
+  );
+
+  const approveRequest = useCallback(
+    async (requestId: string) => {
+      await approveRequestMutation(requestId);
+    },
+    [approveRequestMutation]
+  );
+
+  const rejectRequest = useCallback(
+    async (requestId: string) => {
+      await rejectRequestMutation(requestId);
+    },
+    [rejectRequestMutation]
+  );
+
+  const revokeClinician = useCallback(
+    async (clinicianId: string) => {
+      await revokeClinicianMutation(clinicianId);
+    },
+    [revokeClinicianMutation]
+  );
+
+  const requests = requestData ?? [];
+  const patients = isClinician ? (patientData ?? []) : [];
+  const isLoading =
+    Boolean(userId) &&
+    (isClinician
+      ? isPendingRequests || isPendingPatients
+      : isPendingRequests);
+  const isRefreshing =
+    Boolean(userId) &&
+    (isClinician
+      ? isFetchingRequests || isFetchingPatients
+      : isFetchingRequests);
+  const loadError = isClinician ? (requestsError ?? patientsError) : requestsError;
+  const error = loadError
+    ? getUserFacingError(
+        loadError,
+        isClinician
+          ? 'Could not load your patients. Please try again.'
+          : 'Could not load your care connections. Please try again.'
+      )
+    : null;
+
+  return {
+    patients,
+    requests,
+    isLoading,
+    isRefreshing,
+    error,
+    reload,
+    requestAccess,
+    approveRequest,
+    rejectRequest,
+    revokeClinician,
+  };
 }

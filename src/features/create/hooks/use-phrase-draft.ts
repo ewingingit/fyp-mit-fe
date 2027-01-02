@@ -1,7 +1,9 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ApiError } from '@/api/client';
 import { createPhrase } from '@/api/phrases';
+import { queryKeys } from '@/api/query-keys';
 import type { Phrase } from '@/api/types';
 import { useCalibrationStatus } from '@/features/calibration/calibration-status';
 import {
@@ -63,16 +65,27 @@ function resolveDraftStatus(args: {
 }
 
 export function usePhraseDraft() {
+  const queryClient = useQueryClient();
   const { isCalibrated } = useCalibrationStatus();
   const [text, setTextState] = useState('');
   const [bpm, setBpmState] = useState(DEFAULT_BPM);
   const [draftRevision, setDraftRevision] = useState(0);
   const [savedVersion, setSavedVersion] = useState<SavedPhraseVersion | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const savingRef = useRef(false);
   const mountedRef = useRef(true);
+
+  const { mutateAsync: createPhraseAsync, isPending: isSaving } = useMutation({
+    mutationFn: createPhrase,
+    onSuccess: (phrase) => {
+      queryClient.setQueryData<Phrase[]>(queryKeys.phrases, (current) => {
+        if (!current || current.some((item) => item.id === phrase.id)) return current;
+        return [phrase, ...current];
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.phrases });
+    },
+  });
 
   useEffect(() => {
     mountedRef.current = true;
@@ -122,14 +135,13 @@ export function usePhraseDraft() {
     if (!analysis.isValid || !isCalibrated || isSavedCurrent) return;
 
     savingRef.current = true;
-    setIsSaving(true);
     setSaveError(null);
 
     const snapshotKey = draftKey;
     const snapshotText = analysis.normalizedText;
 
     try {
-      const phrase = await createPhrase({ text: snapshotText, bpm });
+      const phrase = await createPhraseAsync({ text: snapshotText, bpm });
       if (!mountedRef.current) return;
       setSavedVersion({ key: snapshotKey, phrase });
     } catch (error) {
@@ -137,7 +149,6 @@ export function usePhraseDraft() {
       setSaveError(getPhraseSaveErrorMessage(error));
     } finally {
       savingRef.current = false;
-      if (mountedRef.current) setIsSaving(false);
     }
   };
 

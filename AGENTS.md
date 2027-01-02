@@ -14,7 +14,9 @@ Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
 
 ```bash
 npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
+npm start                   # start the API proxy (port 8001) and the dev server
+npx expo start              # start only Expo when the API proxy is already running
+npm start -- -c             # same as start, clearing the Metro cache after env changes
 npx expo lint               # lint
 npx tsc --noEmit            # typecheck
 npx expo-doctor             # diagnose dependency and config issues

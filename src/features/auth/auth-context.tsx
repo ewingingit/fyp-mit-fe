@@ -4,9 +4,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { ApiError } from '@/api/client';
 import {
@@ -38,8 +40,19 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const activeUserIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const nextUserId = user?.user_id ?? null;
+    const previousUserId = activeUserIdRef.current;
+    if (previousUserId !== null && previousUserId !== nextUserId) {
+      queryClient.clear();
+    }
+    activeUserIdRef.current = nextUserId;
+  }, [queryClient, user?.user_id]);
 
   useEffect(() => {
     let cancelled = false;

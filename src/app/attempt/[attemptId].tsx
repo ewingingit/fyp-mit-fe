@@ -1,10 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
 import type { ReactNode } from 'react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { overrideAttempt } from '@/api/attempts';
-import type { AttemptResult } from '@/api/types';
 import { Screen } from '@/components/layout/screen';
 import { ScreenHeader } from '@/components/layout/screen-header';
 import { AppButton } from '@/components/ui/app-button';
@@ -19,15 +17,10 @@ import {
   type AttemptStatusTone,
 } from '@/features/attempts/attempt-status';
 import { AccuracyBreakdown } from '@/features/attempts/components/accuracy-breakdown';
-import {
-  AttemptPollTimeoutError,
-  waitForAttempt,
-} from '@/features/attempts/poll-attempt';
+import { useAttemptDetail } from '@/features/attempts/hooks/use-attempt-detail';
 import { useTheme } from '@/hooks/use-theme';
 import { getAttemptFailureMessage, getUserFacingError } from '@/utils/errors';
 import { formatDateTime } from '@/utils/time';
-
-type LoadState = 'loading' | 'ready' | 'error';
 
 function StatusPill({
   label,
@@ -100,100 +93,37 @@ function StatusPanel({
 export default function AttemptDetailScreen() {
   const theme = useTheme();
   const { attemptId } = useLocalSearchParams<{ attemptId?: string }>();
-
-  const [attempt, setAttempt] = useState<AttemptResult | null>(null);
-  const [loadState, setLoadState] = useState<LoadState>('loading');
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [pollError, setPollError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const {
+    attempt,
+    phase: loadPhase,
+    loadError,
+    pollError,
+    reload,
+    overrideAttempt,
+    isOverriding,
+  } = useAttemptDetail(attemptId);
 
   const [confirmingOverride, setConfirmingOverride] = useState(false);
-  const [overriding, setOverriding] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const id = attemptId;
-    if (!id) return;
-
-    let cancelled = false;
-    let receivedAttempt = false;
-    let stopForOverridden = false;
-
-    async function load(attemptIdToLoad: string) {
-      try {
-        const finalAttempt = await waitForAttempt(attemptIdToLoad, {
-          onStatus: (current) => {
-            receivedAttempt = true;
-            if (cancelled) return;
-            setAttempt(current);
-            setLoadState('ready');
-            setLoadError(null);
-            if (
-              current.overridden &&
-              current.evaluation_status !== 'completed' &&
-              current.evaluation_status !== 'failed'
-            ) {
-              stopForOverridden = true;
-            }
-          },
-          shouldStop: () => cancelled || stopForOverridden,
-        });
-        if (cancelled) return;
-        receivedAttempt = true;
-        setAttempt(finalAttempt);
-        setLoadState('ready');
-        setLoadError(null);
-        setPollError(null);
-      } catch (error) {
-        if (cancelled || stopForOverridden) return;
-        if (receivedAttempt) {
-          setPollError(
-            error instanceof AttemptPollTimeoutError
-              ? 'Scoring is taking longer than expected.'
-              : getUserFacingError(error, 'Could not refresh the scoring status.')
-          );
-          setLoadState('ready');
-        } else {
-          setLoadState('error');
-          setLoadError(getUserFacingError(error, 'Could not load this attempt.'));
-        }
-      }
-    }
-
-    void load(id);
-
-    return () => {
-      cancelled = true;
-    };
-  }, [attemptId, reloadKey]);
-
   function handleReload() {
-    if (overriding) return;
-    setAttempt(null);
-    setLoadState('loading');
-    setLoadError(null);
-    setPollError(null);
+    if (isOverriding) return;
     setActionError(null);
     setConfirmingOverride(false);
-    setReloadKey((value) => value + 1);
+    reload();
   }
 
   async function handleConfirmOverride() {
-    if (!attempt || overriding) return;
-    setOverriding(true);
+    if (!attempt || isOverriding) return;
     setActionError(null);
 
     try {
-      const updated = await overrideAttempt(attempt.id);
-      setAttempt(updated);
-      setPollError(null);
+      await overrideAttempt(attempt.id);
       setConfirmingOverride(false);
     } catch (error) {
       setActionError(
         getUserFacingError(error, 'Could not override this attempt. Please try again.')
       );
-    } finally {
-      setOverriding(false);
     }
   }
 
@@ -215,8 +145,8 @@ export default function AttemptDetailScreen() {
   }
 
   if (
-    loadState === 'loading' ||
-    (loadState === 'ready' && (!attempt || attempt.id !== attemptId))
+    loadPhase === 'loading' ||
+    (loadPhase === 'ready' && (!attempt || attempt.id !== attemptId))
   ) {
     return (
       <Screen edges={['left', 'right']}>
@@ -231,7 +161,7 @@ export default function AttemptDetailScreen() {
     );
   }
 
-  if (loadState === 'error' || !attempt) {
+  if (loadPhase === 'error' || !attempt) {
     return (
       <Screen edges={['left', 'right']}>
         <ScreenHeader title="Accuracy feedback" />
@@ -479,17 +409,17 @@ export default function AttemptDetailScreen() {
               </Text>
               <View style={{ gap: 10 }}>
                 <AppButton
-                  label={overriding ? 'Marking as passed…' : 'Yes, mark as passed'}
+                  label={isOverriding ? 'Marking as passed…' : 'Yes, mark as passed'}
                   onPress={() => {
                     void handleConfirmOverride();
                   }}
-                  disabled={overriding}
+                  disabled={isOverriding}
                 />
                 <AppButton
                   label="Cancel"
                   variant="secondary"
                   onPress={() => setConfirmingOverride(false)}
-                  disabled={overriding}
+                  disabled={isOverriding}
                 />
               </View>
             </>

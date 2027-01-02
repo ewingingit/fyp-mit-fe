@@ -1,12 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
-import {
-  approveAccessRequest,
-  createAccessRequest,
-  rejectAccessRequest,
-  revokeClinicianAccess,
-} from '@/api/relationships';
 import { Screen } from '@/components/layout/screen';
 import { ScreenHeader } from '@/components/layout/screen-header';
 import { AppButton } from '@/components/ui/app-button';
@@ -37,8 +31,18 @@ function formatDate(value?: string | null) {
 export default function ProfileScreen() {
   const theme = useTheme();
   const { user, signOut, updateProfile } = useAuth();
-  const { patients, requests, isLoading, error, reload, upsertRequest, removeRequest } =
-    useProfileRelationships(user?.role ?? null);
+  const {
+    patients,
+    requests,
+    isLoading,
+    isRefreshing,
+    error,
+    reload,
+    requestAccess,
+    approveRequest,
+    rejectRequest,
+    revokeClinician,
+  } = useProfileRelationships();
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -78,17 +82,14 @@ export default function ProfileScreen() {
   };
 
   const handleRequestAccess = async (patientId: string) => {
-    const created = await createAccessRequest(patientId);
-    upsertRequest(created);
-    await reload();
+    await requestAccess(patientId);
   };
 
   const handleApprove = (requestId: string) => {
     void runAction(
       `approve:${requestId}`,
       async () => {
-        const updated = await approveAccessRequest(requestId);
-        upsertRequest(updated);
+        await approveRequest(requestId);
       },
       'Could not approve this request. Please try again.'
     );
@@ -98,8 +99,7 @@ export default function ProfileScreen() {
     void runAction(
       `reject:${requestId}`,
       async () => {
-        const updated = await rejectAccessRequest(requestId);
-        upsertRequest(updated);
+        await rejectRequest(requestId);
       },
       'Could not reject this request. Please try again.'
     );
@@ -112,15 +112,7 @@ export default function ProfileScreen() {
     void runAction(
       `revoke:${clinicianId}`,
       async () => {
-        await revokeClinicianAccess(clinicianId);
-        const requestId = requests.find(
-          (item) => item.clinician_id === clinicianId && item.status === 'approved'
-        )?.id;
-        if (requestId) {
-          removeRequest(requestId);
-        } else {
-          await reload();
-        }
+        await revokeClinician(clinicianId);
       },
       'Could not remove clinician access. Please try again.'
     );
@@ -158,10 +150,12 @@ export default function ProfileScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Refresh care connections"
-            accessibilityState={{ disabled: isLoading }}
+            accessibilityState={{ disabled: isLoading || isRefreshing, busy: isRefreshing }}
             hitSlop={8}
-            disabled={isLoading}
-            onPress={reload}
+            disabled={isLoading || isRefreshing}
+            onPress={() => {
+              void reload();
+            }}
             style={({ pressed }) => ({
               minHeight: 44,
               paddingHorizontal: 14,
@@ -171,10 +165,12 @@ export default function ProfileScreen() {
               backgroundColor: theme.surface,
               borderWidth: 1,
               borderColor: theme.border,
-              opacity: isLoading ? 0.5 : pressed ? 0.78 : 1,
+              opacity: isLoading || isRefreshing ? 0.5 : pressed ? 0.78 : 1,
             })}
           >
-            <Text style={{ color: theme.primary, fontSize: 13, fontWeight: '800' }}>Refresh</Text>
+            <Text style={{ color: theme.primary, fontSize: 13, fontWeight: '800' }}>
+              {isRefreshing ? 'Refreshing…' : 'Refresh'}
+            </Text>
           </Pressable>
         </View>
 
@@ -193,7 +189,13 @@ export default function ProfileScreen() {
             title="Couldn't load care connections"
             body={error}
           >
-            <AppButton label="Try again" variant="secondary" onPress={reload} />
+            <AppButton
+              label="Try again"
+              variant="secondary"
+              onPress={() => {
+                void reload();
+              }}
+            />
           </PlaceholderCard>
         ) : isClinician ? (
           patients.length === 0 && pendingOutgoing.length === 0 ? (

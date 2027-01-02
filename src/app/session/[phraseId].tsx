@@ -1,11 +1,12 @@
 import { RecordingPresets, useAudioRecorder } from 'expo-audio';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { overrideAttempt, submitAttempt } from '@/api/attempts';
-import { listPhrases } from '@/api/phrases';
+import { queryKeys } from '@/api/query-keys';
 import { createSession, getSession } from '@/api/sessions';
 import type { AttemptResult, Phrase, TherapySession } from '@/api/types';
 import {
@@ -43,6 +44,7 @@ import {
 import { StepCompleteOverlay } from '@/features/therapy/components/step-complete-overlay';
 import { TherapyActivityView } from '@/features/therapy/components/therapy-activity-view';
 import { useBeatClock } from '@/features/therapy/hooks/use-beat-clock';
+import { usePhrase } from '@/features/therapy/hooks/use-phrases';
 import { useSessionAudio } from '@/features/therapy/hooks/use-session-audio';
 import {
   CLINICAL_STEPS,
@@ -245,8 +247,9 @@ function buildIntroCards(step: ClinicalStep, phrase: Phrase): IntroCardContent[]
 }
 
 export default function TherapySessionScreen() {
-  const router = useRouter();
+  const { push, replace } = useRouter();
   const theme = useTheme();
+  const queryClient = useQueryClient();
   const { phraseId } = useLocalSearchParams<{ phraseId?: string }>();
   const {
     isCalibrated,
@@ -254,12 +257,20 @@ export default function TherapySessionScreen() {
     error: calibrationError,
     refresh: refreshCalibration,
   } = useCalibrationStatus();
+  const {
+    data: phraseData,
+    error: phraseQueryError,
+    refetch: refetchPhrase,
+  } = usePhrase(phraseId);
+  const phrase = phraseData ?? null;
+  const phraseLoading = Boolean(phraseId) && !phraseQueryError && phraseData === undefined;
+  const phraseError =
+    phraseData === undefined && phraseQueryError
+      ? getUserFacingError(phraseQueryError, 'Could not load this phrase.')
+      : phraseData === null
+        ? 'This phrase could not be found in the library.'
+        : null;
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-
-  const [phrase, setPhrase] = useState<Phrase | null>(null);
-  const [phraseLoading, setPhraseLoading] = useState(true);
-  const [phraseError, setPhraseError] = useState<string | null>(null);
-  const [phraseReloadKey, setPhraseReloadKey] = useState(0);
 
   const [session, setSession] = useState<TherapySession | null>(null);
   const [sessionState, setSessionState] = useState<SessionState>('creating');
@@ -317,36 +328,6 @@ export default function TherapySessionScreen() {
     const beats = snapshot.timeMs / beatMs;
     return beats - Math.floor(beats);
   }, [beatMs, getClockSnapshot]);
-
-  useEffect(() => {
-    if (!phraseId) return;
-
-    let cancelled = false;
-
-    listPhrases()
-      .then((items) => {
-        if (cancelled) return;
-        const found = items.find((item) => item.id === phraseId);
-        if (!found) {
-          setPhrase(null);
-          setPhraseError('This phrase could not be found in the library.');
-          return;
-        }
-        setPhrase(found);
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        setPhrase(null);
-        setPhraseError(getUserFacingError(error, 'Could not load this phrase.'));
-      })
-      .finally(() => {
-        if (!cancelled) setPhraseLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [phraseId, phraseReloadKey]);
 
   useEffect(() => {
     if (!isCalibrated || !activePhraseId) return;
@@ -968,6 +949,7 @@ export default function TherapySessionScreen() {
     }
 
     if (!isCurrentRun(token)) return;
+    queryClient.setQueryData(queryKeys.attempt(created.id), created);
 
     try {
       await recordCreatedAttempt({
@@ -1042,6 +1024,7 @@ export default function TherapySessionScreen() {
       // History status refresh is best effort; backend remains authoritative.
     }
     if (!isCurrentRun(token)) return;
+    queryClient.setQueryData(queryKeys.attempt(finalAttempt.id), finalAttempt);
 
     const sessionId = sessionIdRef.current;
     if (!sessionId) {
@@ -1198,6 +1181,7 @@ export default function TherapySessionScreen() {
 
     try {
       const updated = await overrideAttempt(failureAttemptId);
+      queryClient.setQueryData(queryKeys.attempt(updated.id), updated);
       void mergeAttemptSnapshots([updated]).catch(() => {});
       const refreshed = await fetchSessionAfterAttempt(
         sessionId,
@@ -1343,7 +1327,7 @@ export default function TherapySessionScreen() {
         >
           <AppButton
             label="Go to Calibration"
-            onPress={() => router.push(ROUTES.calibration)}
+            onPress={() => push(ROUTES.calibration)}
           />
         </PlaceholderCard>
       </Screen>
@@ -1362,7 +1346,7 @@ export default function TherapySessionScreen() {
           <AppButton
             label="Back to phrases"
             variant="secondary"
-            onPress={() => router.replace(ROUTES.therapy)}
+            onPress={() => replace(ROUTES.therapy)}
           />
         </PlaceholderCard>
       </Screen>
@@ -1397,15 +1381,13 @@ export default function TherapySessionScreen() {
               label="Try again"
               variant="secondary"
               onPress={() => {
-                setPhraseLoading(true);
-                setPhraseError(null);
-                setPhraseReloadKey((value) => value + 1);
+                void refetchPhrase();
               }}
             />
             <AppButton
               label="Back to phrases"
               variant="secondary"
-              onPress={() => router.replace(ROUTES.therapy)}
+              onPress={() => replace(ROUTES.therapy)}
             />
           </View>
         </PlaceholderCard>
@@ -1438,7 +1420,7 @@ export default function TherapySessionScreen() {
               <AppButton
                 label="Back to phrases"
                 variant="secondary"
-                onPress={() => router.replace(ROUTES.therapy)}
+                onPress={() => replace(ROUTES.therapy)}
               />
             </View>
           </PlaceholderCard>
@@ -1502,7 +1484,7 @@ export default function TherapySessionScreen() {
               <SessionSummary
                 session={session}
                 phrase={phrase}
-                onDone={() => router.replace(ROUTES.therapy)}
+                onDone={() => replace(ROUTES.therapy)}
               />
             ) : stepState === 'active' ? (
               <TherapyActivityView

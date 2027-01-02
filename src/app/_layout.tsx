@@ -10,8 +10,8 @@ import { TamaguiProvider } from 'tamagui';
 
 import { ROUTES } from '@/constants/routes';
 import { APP_FONT_FAMILY, Colors, Fonts } from '@/constants/theme';
+import { QueryProvider } from '@/api/query-provider';
 import { AuthProvider, useAuth } from '@/features/auth/auth-context';
-import { CalibrationStatusProvider } from '@/features/calibration/calibration-status';
 import { ThemeModeProvider, useThemeMode } from '@/features/theme/theme-context';
 import { config } from '../../tamagui.config';
 
@@ -81,11 +81,11 @@ function RootLayoutContent() {
 
   return (
     <TamaguiProvider config={config} defaultTheme={mode}>
-      <AuthProvider>
-        <CalibrationStatusProvider>
+      <QueryProvider>
+        <AuthProvider>
           <RootNavigator />
-        </CalibrationStatusProvider>
-      </AuthProvider>
+        </AuthProvider>
+      </QueryProvider>
     </TamaguiProvider>
   );
 }
